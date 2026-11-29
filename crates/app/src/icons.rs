@@ -1,0 +1,52 @@
+use std::borrow::Cow;
+
+use gpui_kit::assets::{Assets, IconName, icon_assets};
+use gpui_kit::component::Icon;
+use gpui_kit::{AssetSource, Result, SharedString};
+
+// Default Assets hold only gpui-component's icons; any other must be listed or it renders blank.
+icon_assets!(ExtraIcons, [Download, ListTodo, Package, RefreshCw]);
+
+pub struct AppAssets;
+
+impl AssetSource for AppAssets {
+	fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
+		match ExtraIcons.load(path)? {
+			Some(bytes) => Ok(Some(bytes)),
+			None => Assets.load(path),
+		}
+	}
+
+	fn list(&self, path: &str) -> Result<Vec<SharedString>> {
+		let mut paths = Assets.list(path)?;
+		paths.extend(ExtraIcons.list(path)?);
+		paths.sort();
+		paths.dedup();
+		Ok(paths)
+	}
+}
+
+#[derive(Clone, Copy)]
+pub enum AppIcon {
+	Mods,
+	Download,
+	Tasks,
+	Settings,
+}
+
+impl AppIcon {
+	fn name(self) -> IconName {
+		match self {
+			Self::Mods => IconName::Package,
+			Self::Download => IconName::Download,
+			Self::Tasks => IconName::ListTodo,
+			Self::Settings => IconName::Settings,
+		}
+	}
+}
+
+impl From<AppIcon> for Icon {
+	fn from(icon: AppIcon) -> Self {
+		Icon::new(icon.name())
+	}
+}

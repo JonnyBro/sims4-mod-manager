@@ -1,0 +1,174 @@
+//! State every page shares: engine, settings, tasks.
+
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use gpui_kit::*;
+use s4mm_core::engine::{TaskId, TaskSnapshot, TaskState};
+use s4mm_core::{AppPaths, Command, Engine, Event, Settings};
+
+use crate::ui_state::UiState;
+
+/// A task's log keeps at most this many lines.
+const MAX_LOG_LINES: usize = 50_000;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Severity {
+	Normal,
+	Warning,
+	Error,
+}
+
+#[derive(Debug, Clone)]
+pub struct LogLine {
+	pub text: SharedString,
+	pub severity: Severity,
+}
+
+impl LogLine {
+	pub fn new(text: String) -> Self {
+		Self {
+			severity: severity_of(&text),
+			text: text.into(),
+		}
+	}
+}
+
+fn severity_of(line: &str) -> Severity {
+	let text = line.trim_start().to_uppercase();
+	if ["ERROR", "ОШИБКА", "FATAL"]
+		.iter()
+		.any(|p| text.starts_with(p))
+	{
+		Severity::Error
+	} else if ["WARNING", "ВНИМАНИЕ"].iter().any(|p| text.starts_with(p)) {
+		Severity::Warning
+	} else {
+		Severity::Normal
+	}
+}
+
+pub struct TaskView {
+	pub snapshot: TaskSnapshot,
+	pub log: Vec<LogLine>,
+	started: Instant,
+}
+
+/// An engine event that only the pages know what to do with.
+pub struct EngineEvent(pub Event);
+
+pub struct TaskFinished {
+	pub snapshot: TaskSnapshot,
+	pub took: Duration,
+}
+
+pub struct Model {
+	pub engine: Rc<Engine>,
+	pub paths: AppPaths,
+	pub settings: Settings,
+	pub tasks: Vec<TaskView>,
+	pub ui: UiState,
+}
+
+impl EventEmitter<EngineEvent> for Model {}
+impl EventEmitter<TaskFinished> for Model {}
+
+impl Model {
+	pub fn new(engine: Rc<Engine>, paths: AppPaths, settings: Settings) -> Self {
+		let ui = UiState::load(&paths.ui_state_file());
+		Self {
+			engine,
+			paths,
+			settings,
+			tasks: Vec::new(),
+			ui,
+		}
+	}
+
+	pub fn send(&self, command: Command) {
+		self.engine.send(command);
+	}
+
+	pub fn save_ui(&self) {
+		self.ui.save(&self.paths.ui_state_file());
+	}
+
+	/// Keeps the change here at once and saves it in the background.
+	pub fn update_settings(&mut self, change: impl FnOnce(&mut Settings), cx: &mut Context<Self>) {
+		change(&mut self.settings);
+		self.send(Command::SaveSettings(self.settings.clone()));
+		cx.notify();
+	}
+
+	pub fn task(&self, id: TaskId) -> Option<&TaskView> {
+		self.tasks.iter().find(|t| t.snapshot.id == id)
+	}
+
+	pub fn running(&self) -> usize {
+		self.tasks
+			.iter()
+			.filter(|t| t.snapshot.state == TaskState::Running)
+			.count()
+	}
+
+	pub fn clear_finished(&mut self, cx: &mut Context<Self>) {
+		self.tasks.retain(|t| !t.snapshot.state.is_finished());
+		cx.notify();
+	}
+
+	/// Takes in what the engine reports; what the pages need is passed on.
+	pub fn handle(&mut self, event: Event, cx: &mut Context<Self>) {
+		match event {
+			Event::TaskUpdated(snapshot) => {
+				match self.tasks.iter_mut().find(|t| t.snapshot.id == snapshot.id) {
+					Some(task) => {
+						let finished =
+							!task.snapshot.state.is_finished() && snapshot.state.is_finished();
+						task.snapshot = snapshot;
+						if finished {
+							cx.emit(TaskFinished {
+								snapshot: task.snapshot.clone(),
+								took: task.started.elapsed(),
+							});
+						}
+					}
+					None => self.tasks.push(TaskView {
+						snapshot,
+						log: Vec::new(),
+						started: Instant::now(),
+					}),
+				}
+				cx.notify();
+			}
+			Event::TaskLog { id, line } => {
+				if let Some(task) = self.tasks.iter_mut().find(|t| t.snapshot.id == id)
+					&& task.log.len() < MAX_LOG_LINES
+				{
+					task.log.push(LogLine::new(line));
+				}
+				cx.notify();
+			}
+			Event::SettingsSaved(settings) => {
+				self.settings = settings;
+				cx.emit(EngineEvent(Event::SettingsSaved(self.settings.clone())));
+				cx.notify();
+			}
+			other => cx.emit(EngineEvent(other)),
+		}
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	// gpui_kit's prelude has a `test` attribute of its own.
+	use ::core::prelude::v1::test;
+
+	#[test]
+	fn severities() {
+		assert_eq!(severity_of("ERROR: x"), Severity::Error);
+		assert_eq!(severity_of("  ошибка: x"), Severity::Error);
+		assert_eq!(severity_of("WARNING: x"), Severity::Warning);
+		assert_eq!(severity_of("Moved"), Severity::Normal);
+	}
+}

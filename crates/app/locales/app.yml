@@ -1,0 +1,148 @@
+_version: 2
+common.cancel:
+  en: "Cancel"
+  ru: "Отмена"
+game.not_found:
+  en: "Game not found yet"
+  ru: "Игра пока не найдена"
+mods.empty:
+  en: "Mods will be listed here once the game is found."
+  ru: "Здесь появится список модов, когда менеджер найдёт игру."
+mods.subtitle:
+  en: "Installed mods and script mods"
+  ru: "Установленные моды и скриптовые моды"
+nav.main:
+  en: "Tools"
+  ru: "Инструменты"
+notify.all_finished:
+  en: "Tasks finished"
+  ru: "Задачи завершены"
+notify.counts:
+  en: "Done: %{done}, failed: %{failed}"
+  ru: "Готово: %{done}, с ошибкой: %{failed}"
+notify.done:
+  en: "Done"
+  ru: "Готово"
+notify.failed:
+  en: "Failed"
+  ru: "Завершилось с ошибкой"
+page.mods:
+  en: "Mods"
+  ru: "Моды"
+page.settings:
+  en: "Settings"
+  ru: "Настройки"
+set.app:
+  en: "Application"
+  ru: "Приложение"
+set.appearance:
+  en: "Appearance"
+  ru: "Внешний вид"
+set.check_updates:
+  en: "Check for a new version at start"
+  ru: "Проверять новую версию при запуске"
+set.dark_scheme:
+  en: "Dark scheme:"
+  ru: "Тёмная схема:"
+set.desktop:
+  en: "Application menu"
+  ru: "Меню приложений"
+set.desktop_add:
+  en: "Add to Menu"
+  ru: "Добавить в меню"
+set.desktop_added:
+  en: "The app is in the application menu."
+  ru: "Приложение добавлено в меню."
+set.desktop_hint:
+  en: "Adds the app and its icon to the application menu."
+  ru: "Добавляет приложение с иконкой в меню приложений."
+set.desktop_remove:
+  en: "Remove"
+  ru: "Убрать"
+set.desktop_removed:
+  en: "The app was removed from the application menu."
+  ru: "Приложение убрано из меню."
+set.desktop_update:
+  en: "Update Entry"
+  ru: "Обновить ярлык"
+set.language:
+  en: "Language:"
+  ru: "Язык:"
+set.language_system:
+  en: "System"
+  ru: "Системный"
+set.light_scheme:
+  en: "Light scheme:"
+  ru: "Светлая схема:"
+set.scheme_default:
+  en: "Default"
+  ru: "Стандартная"
+set.theme:
+  en: "Theme:"
+  ru: "Тема:"
+set.theme_dark:
+  en: "Dark"
+  ru: "Тёмная"
+set.theme_light:
+  en: "Light"
+  ru: "Светлая"
+set.theme_system:
+  en: "System"
+  ru: "Системная"
+set.updates:
+  en: "Updates"
+  ru: "Обновления"
+tasks.clear:
+  en: "Clear Finished"
+  ru: "Убрать завершённые"
+tasks.copy:
+  en: "Copy Log"
+  ru: "Копировать журнал"
+tasks.count:
+  en: "%{n} task(s)"
+  ru: "Задач: %{n}"
+tasks.follow:
+  en: "Keep scrolling to the end"
+  ru: "Прокручивать к концу"
+tasks.none:
+  en: "No tasks"
+  ru: "Задач нет"
+tasks.running:
+  en: "%{n} running"
+  ru: "Выполняется: %{n}"
+tasks.select:
+  en: "Select a task to see its log."
+  ru: "Выберите задачу, чтобы увидеть её журнал."
+tasks.show_output:
+  en: "Show Result"
+  ru: "Показать результат"
+tasks.state_cancelled:
+  en: "cancelled"
+  ru: "отменено"
+tasks.state_done:
+  en: "done"
+  ru: "готово"
+tasks.state_failed:
+  en: "failed"
+  ru: "ошибка"
+tasks.state_running:
+  en: "running"
+  ru: "выполняется"
+tasks.title:
+  en: "Tasks"
+  ru: "Задачи"
+update.available:
+  en: "Update to %{version}"
+  ru: "Обновить до %{version}"
+update.installing:
+  en: "Updating…"
+  ru: "Обновление…"
+update.open_page:
+  en: "Version %{version} is out"
+  ru: "Вышла версия %{version}"
+update.restart:
+  en: "Restart"
+  ru: "Перезапустить"
+update.restart_failed:
+  en: "Could not start the new version: %{error}"
+  ru: "Не удалось запустить новую версию: %{error}"

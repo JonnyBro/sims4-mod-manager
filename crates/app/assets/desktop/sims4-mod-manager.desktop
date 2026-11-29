@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=The Sims 4 Mod Manager Linux
+Comment=Install and manage The Sims 4 mods
+Comment[ru]=Установка модов для The Sims 4 и управление ими
+Exec=sims4-mod-manager %F
+Icon=sims4-mod-manager
+Terminal=false
+Categories=Game;Utility;
+Keywords=Sims;Sims 4;TS4;mods;package;ts4script;
+StartupWMClass=sims4-mod-manager

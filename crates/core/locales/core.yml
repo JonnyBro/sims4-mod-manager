@@ -1,0 +1,43 @@
+_version: 2
+err.no_platform_dirs:
+  en: "could not determine platform directories"
+  ru: "не удалось определить системные папки"
+err.io:
+  en: "I/O error at %{path}: %{source}"
+  ru: "ошибка ввода-вывода (%{path}): %{source}"
+err.settings_parse:
+  en: "could not read the settings in %{path}: %{source}"
+  ru: "не удалось прочитать настройки из %{path}: %{source}"
+err.settings_serialize:
+  en: "could not save the settings: %{error}"
+  ru: "не удалось сохранить настройки: %{error}"
+task.error:
+  en: "ERROR: %{error}"
+  ru: "ОШИБКА: %{error}"
+task.update:
+  en: "Updating to %{version}"
+  ru: "Обновление до %{version}"
+update.installed:
+  en: "Installed to \"%{path}\". Restart the app to use the new version."
+  ru: "Установлено в \"%{path}\". Перезапустите приложение, чтобы перейти на новую версию."
+update.no_archive:
+  en: "This release has no Linux archive."
+  ru: "В этом релизе нет архива для Linux."
+update.no_sum:
+  en: "SHA256SUMS has no checksum for %{name}."
+  ru: "В SHA256SUMS нет контрольной суммы для %{name}."
+update.bad_sum:
+  en: "The downloaded archive does not match its checksum."
+  ru: "Скачанный архив не совпадает с контрольной суммой."
+update.no_binary:
+  en: "The archive has no sims4-mod-manager binary."
+  ru: "В архиве нет бинарника sims4-mod-manager."
+net.network:
+  en: "Network error: %{error}"
+  ru: "Ошибка сети: %{error}"
+net.write_failed:
+  en: "Could not write \"%{path}\"."
+  ru: "Не удалось записать \"%{path}\"."
+net.cancelled:
+  en: "Cancelled."
+  ru: "Отменено."
