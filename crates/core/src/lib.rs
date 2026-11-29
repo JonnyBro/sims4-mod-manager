@@ -3,14 +3,21 @@
 rust_i18n::i18n!("locales", fallback = "en");
 
 pub mod app_update;
+pub mod dbpf;
 pub mod engine;
 pub mod error;
+pub mod game;
+pub mod mods;
 pub mod net;
 pub mod paths;
+pub mod script;
 pub mod settings;
+pub mod steam;
+pub mod vdf;
 
 pub use engine::{Command, Engine, Event};
 pub use error::{Error, Result};
+pub use game::{Game, Games};
 pub use paths::AppPaths;
 pub use settings::Settings;
 

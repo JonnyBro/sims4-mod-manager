@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, IoContext, Result};
@@ -44,6 +46,11 @@ pub struct Settings {
 	pub dark_scheme: String,
 	#[serde(skip_serializing_if = "String::is_empty")]
 	pub light_scheme: String,
+	/// The user folder of the game the window works with.
+	pub current_game: Option<PathBuf>,
+	/// User folders added by hand, for installs the scan does not find.
+	#[serde(skip_serializing_if = "Vec::is_empty")]
+	pub custom_game_dirs: Vec<PathBuf>,
 	/// Don't ask GitHub for a newer release at start.
 	#[serde(skip_serializing_if = "std::ops::Not::not")]
 	pub skip_update_check: bool,
@@ -97,6 +104,8 @@ mod tests {
 			theme: Theme::Dark,
 			dark_scheme: "Nord".into(),
 			skip_update_check: true,
+			current_game: Some("/games/The Sims 4".into()),
+			custom_game_dirs: vec!["/games/The Sims 4".into()],
 			..Settings::default()
 		};
 		settings.save(&paths).unwrap();

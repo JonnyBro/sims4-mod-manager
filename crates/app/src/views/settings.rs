@@ -8,7 +8,8 @@ use rust_i18n::t;
 use s4mm_core::settings::{Language, Theme};
 
 use crate::model::Model;
-use crate::widgets::{choice, field, hint, page_header};
+use crate::theme::Mono;
+use crate::widgets::{self, choice, field, hint, page_header};
 
 pub struct SettingsView {
 	model: Entity<Model>,
@@ -40,6 +41,80 @@ impl SettingsView {
 		let settings = self.model.read(cx).settings.clone();
 		crate::theme::apply(&settings, window, cx);
 		window.refresh();
+	}
+
+	fn game_folders(&self, cx: &mut Context<Self>) -> AnyElement {
+		let theme = cx.theme().clone();
+		let dirs = self.model.read(cx).settings.custom_game_dirs.clone();
+		let rows = dirs.into_iter().enumerate().map(|(ix, dir)| {
+			let shown = dir.display().to_string();
+			h_flex()
+				.gap_2()
+				.child(
+					div()
+						.flex_1()
+						.min_w_0()
+						.truncate()
+						.mono(cx)
+						.text_sm()
+						.child(shown),
+				)
+				.child(
+					Button::new(("game-dir-remove", ix))
+						.label(t!("set.desktop_remove"))
+						.small()
+						.ghost()
+						.on_click(cx.listener(move |this, _, _, cx| {
+							let dir = dir.clone();
+							this.model.update(cx, |m, cx| {
+								m.update_game_settings(
+									|s| s.custom_game_dirs.retain(|d| *d != dir),
+									cx,
+								)
+							});
+						})),
+				)
+		});
+		v_flex()
+			.gap_2()
+			.children(rows)
+			.child(
+				h_flex()
+					.gap_2()
+					.child(
+						Button::new("game-dir-add")
+							.label(t!("set.game_add"))
+							.small()
+							.outline()
+							.on_click(cx.listener(|_, _, window, cx| {
+								widgets::pick_folder(window, cx, |this: &mut Self, dir, _, cx| {
+									let dir = s4mm_core::game::user_dir_of(&dir);
+									this.model.update(cx, |m, cx| {
+										m.update_game_settings(
+											|s| {
+												if !s.custom_game_dirs.contains(&dir) {
+													s.custom_game_dirs.push(dir.clone());
+												}
+												s.current_game = Some(dir);
+											},
+											cx,
+										)
+									});
+								});
+							})),
+					)
+					.child(
+						Button::new("game-rescan")
+							.label(t!("set.game_rescan"))
+							.small()
+							.ghost()
+							.on_click(cx.listener(|this, _, _, cx| {
+								this.model.read(cx).send(s4mm_core::Command::RefreshGames);
+							})),
+					),
+			)
+			.text_color(theme.foreground)
+			.into_any_element()
 	}
 
 	fn desktop_buttons(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -247,6 +322,13 @@ impl Render for SettingsView {
 				self.scheme_picker(false, cx),
 				cx,
 			))
+			.child(section(t!("set.game").into_owned()))
+			.child(scheme_row(
+				t!("set.game_folders").into_owned(),
+				self.game_folders(cx),
+				cx,
+			))
+			.child(hint(t!("set.game_hint"), cx))
 			.child(section(t!("set.app").into_owned()))
 			.child(field(
 				t!("set.updates").into_owned(),

@@ -1,5 +1,6 @@
 rust_i18n::i18n!("locales", fallback = "en");
 
+mod cli;
 mod desktop;
 mod icons;
 mod model;
@@ -11,23 +12,19 @@ mod views;
 mod widgets;
 
 use std::path::PathBuf;
+use std::process::ExitCode;
 
 use clap::Parser;
 use gpui_kit::*;
 use s4mm_core::{AppPaths, Settings};
 use tracing_subscriber::prelude::*;
 
-#[derive(Parser)]
-#[command(
-	name = "sims4-mod-manager",
-	version,
-	about = "Install and manage The Sims 4 mods"
-)]
-struct Cli {}
-
-fn main() {
-	Cli::parse();
+fn main() -> ExitCode {
+	if let Some(command) = cli::Cli::parse().command {
+		return cli::run(command);
+	}
 	run_window();
+	ExitCode::SUCCESS
 }
 
 fn run_window() {

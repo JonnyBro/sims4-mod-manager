@@ -1,0 +1,144 @@
+//! Commands that run without a window.
+
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use clap::{Parser, Subcommand};
+use rust_i18n::t;
+use s4mm_core::game::Source;
+use s4mm_core::mods::{ModKind, PackageKind, Problem};
+use s4mm_core::{AppPaths, Games, Settings};
+
+#[derive(Parser)]
+#[command(
+	name = "sims4-mod-manager",
+	version,
+	about = "Install and manage The Sims 4 mods"
+)]
+pub struct Cli {
+	#[command(subcommand)]
+	pub command: Option<Command>,
+}
+
+#[derive(Subcommand)]
+pub enum Command {
+	/// Found game folders, the current one first.
+	Games,
+	/// Mods of the current game, or of the user folder given.
+	List {
+		/// The game's user folder or its Mods folder.
+		folder: Option<PathBuf>,
+		/// Show only files the game will not load.
+		#[arg(long)]
+		problems: bool,
+	},
+}
+
+pub fn run(command: Command) -> ExitCode {
+	let settings = AppPaths::detect()
+		.and_then(|paths| Settings::load(&paths))
+		.unwrap_or_default();
+	rust_i18n::set_locale(settings.language.locale());
+	match command {
+		Command::Games => games(&settings),
+		Command::List { folder, problems } => list(&settings, folder, problems),
+	}
+}
+
+fn games(settings: &Settings) -> ExitCode {
+	let games = Games::scan(settings);
+	let current = games.current(settings.current_game.as_deref());
+	if games.found.is_empty() {
+		eprintln!("{}", t!("cli.no_games"));
+		return ExitCode::FAILURE;
+	}
+	for game in &games.found {
+		let mark = if current.as_ref() == Some(game) {
+			"*"
+		} else {
+			" "
+		};
+		let source = match &game.source {
+			Source::Steam { library } => t!("game.steam", library = library.display()),
+			Source::Wine { prefix } => t!("game.wine", prefix = prefix.display()),
+			Source::Custom => t!("game.custom"),
+		};
+		let version = game.version.as_deref().unwrap_or("?");
+		println!("{mark} {}", game.user_dir.display());
+		println!("    {source}, {}", t!("cli.version", version = version));
+	}
+	ExitCode::SUCCESS
+}
+
+fn list(settings: &Settings, folder: Option<PathBuf>, only_problems: bool) -> ExitCode {
+	let user_dir = match folder {
+		Some(folder) => s4mm_core::game::user_dir_of(&folder),
+		None => match Games::scan(settings).current(settings.current_game.as_deref()) {
+			Some(game) => game.user_dir,
+			None => {
+				eprintln!("{}", t!("cli.no_games"));
+				return ExitCode::FAILURE;
+			}
+		},
+	};
+	let list = match s4mm_core::mods::scan(&user_dir.join("Mods")) {
+		Ok(list) => list,
+		Err(e) => {
+			eprintln!("{}: {e}", user_dir.join("Mods").display());
+			return ExitCode::FAILURE;
+		}
+	};
+	for m in &list.mods {
+		let problems: Vec<_> = m.files.iter().filter(|f| f.problem.is_some()).collect();
+		if only_problems && problems.is_empty() {
+			continue;
+		}
+		let folder = if m.folder.as_os_str().is_empty() {
+			String::new()
+		} else {
+			format!("  ({})", m.folder.display())
+		};
+		println!(
+			"{}{folder}  [{}, {}]",
+			m.name,
+			kind_label(m.kind()),
+			t!("cli.files", n = m.files.len())
+		);
+		for file in problems {
+			if let Some(problem) = &file.problem {
+				println!("    {}: {}", file.path.display(), problem_text(problem));
+			}
+		}
+	}
+	println!(
+		"{}",
+		t!(
+			"cli.summary",
+			mods = list.mods.len(),
+			files = list.files(),
+			problems = list.problems()
+		)
+	);
+	ExitCode::SUCCESS
+}
+
+pub fn kind_label(kind: ModKind) -> String {
+	match kind {
+		ModKind::Script => t!("kind.script"),
+		ModKind::Mixed => t!("kind.mixed"),
+		ModKind::Package(PackageKind::Cas) => t!("kind.cas"),
+		ModKind::Package(PackageKind::Objects) => t!("kind.objects"),
+		ModKind::Package(PackageKind::Animations) => t!("kind.animations"),
+		ModKind::Package(PackageKind::Other) => t!("kind.other"),
+		ModKind::Package(PackageKind::Empty) => t!("kind.empty"),
+	}
+	.into_owned()
+}
+
+pub fn problem_text(problem: &Problem) -> String {
+	match problem {
+		Problem::TooDeep { depth, max } => t!("problem.too_deep", depth = depth, max = max),
+		Problem::Broken(error) => t!("problem.broken", error = error),
+	}
+	.into_owned()
+}

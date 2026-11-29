@@ -3,14 +3,11 @@ common.cancel:
   en: "Cancel"
   ru: "Отмена"
 game.not_found:
-  en: "Game not found yet"
-  ru: "Игра пока не найдена"
+  en: "Game not found"
+  ru: "Игра не найдена"
 mods.empty:
-  en: "Mods will be listed here once the game is found."
-  ru: "Здесь появится список модов, когда менеджер найдёт игру."
-mods.subtitle:
-  en: "Package files and script mods from the Mods folder"
-  ru: "Файлы .package и скриптовые моды из папки Mods"
+  en: "The Mods folder has no packages or scripts."
+  ru: "В папке Mods нет пакетов и скриптов."
 nav.main:
   en: "Manage"
   ru: "Управление"
@@ -146,3 +143,114 @@ update.restart:
 update.restart_failed:
   en: "Could not start the new version: %{error}"
   ru: "Не удалось запустить новую версию: %{error}"
+cli.no_games:
+  en: "The Sims 4 was not found. Add its folder in the settings."
+  ru: "The Sims 4 не найдена. Добавьте папку игры в настройках."
+cli.version:
+  en: "version %{version}"
+  ru: "версия %{version}"
+cli.files:
+  en: "files: %{n}"
+  ru: "файлов: %{n}"
+cli.summary:
+  en: "Mods: %{mods}, files: %{files}, problems: %{problems}"
+  ru: "Модов: %{mods}, файлов: %{files}, проблем: %{problems}"
+game.steam:
+  en: "Steam, %{library}"
+  ru: "Steam, %{library}"
+game.wine:
+  en: "Wine prefix %{prefix}"
+  ru: "Префикс Wine %{prefix}"
+game.custom:
+  en: "Added by hand"
+  ru: "Добавлена вручную"
+kind.script:
+  en: "Script"
+  ru: "Скрипт"
+kind.mixed:
+  en: "Script and packages"
+  ru: "Скрипт и пакеты"
+kind.cas:
+  en: "CAS"
+  ru: "Внешность"
+kind.objects:
+  en: "Objects"
+  ru: "Объекты"
+kind.animations:
+  en: "Animations"
+  ru: "Анимации"
+kind.other:
+  en: "Other"
+  ru: "Другое"
+kind.empty:
+  en: "Empty"
+  ru: "Пустой"
+problem.too_deep:
+  en: "nesting depth %{depth}, the game loads at most %{max}"
+  ru: "глубина вложенности %{depth}, игра загружает не глубже %{max}"
+problem.broken:
+  en: "unreadable: %{error}"
+  ru: "не читается: %{error}"
+game.loading:
+  en: "Looking for the game..."
+  ru: "Поиск игры..."
+mods.col_name:
+  en: "Name"
+  ru: "Название"
+mods.col_folder:
+  en: "Folder"
+  ru: "Папка"
+mods.col_kind:
+  en: "Type"
+  ru: "Тип"
+mods.col_files:
+  en: "Files"
+  ru: "Файлы"
+mods.col_size:
+  en: "Size"
+  ru: "Размер"
+mods.col_modified:
+  en: "Changed"
+  ru: "Изменён"
+mods.col_problems:
+  en: "Problems"
+  ru: "Проблемы"
+mods.search:
+  en: "Search by name or folder"
+  ru: "Поиск по названию или папке"
+mods.problems_only:
+  en: "Only with problems"
+  ru: "Только с проблемами"
+mods.refresh:
+  en: "Refresh"
+  ru: "Обновить"
+mods.open_folder:
+  en: "Open Mods Folder"
+  ru: "Открыть папку Mods"
+mods.no_game:
+  en: "The Sims 4 was not found. Add the game folder in the settings."
+  ru: "The Sims 4 не найдена. Добавьте папку игры в настройках."
+mods.scanning:
+  en: "Reading the Mods folder..."
+  ru: "Чтение папки Mods..."
+mods.summary:
+  en: "Shown: %{shown} of %{mods} mods. Files: %{files}, problems: %{problems}."
+  ru: "Показано модов: %{shown} из %{mods}. Файлов: %{files}, проблем: %{problems}."
+mods.problems_in:
+  en: "The game will not load these files from %{name}:"
+  ru: "Эти файлы из %{name} игра не загрузит:"
+set.game:
+  en: "Game"
+  ru: "Игра"
+set.game_folders:
+  en: "Added folders:"
+  ru: "Добавленные папки:"
+set.game_add:
+  en: "Add Folder"
+  ru: "Добавить папку"
+set.game_rescan:
+  en: "Search Again"
+  ru: "Искать снова"
+set.game_hint:
+  en: "Steam, Lutris, Heroic and Bottles installs are found on their own. Add a folder if yours is elsewhere: the one with Mods and saves, or Mods itself."
+  ru: "Установки из Steam, Lutris, Heroic и Bottles находятся сами. Если игра стоит в другом месте, добавьте её папку с Mods и saves или саму папку Mods."

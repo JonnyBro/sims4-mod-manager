@@ -1,39 +1,254 @@
-use gpui_kit::component::v_flex;
+use std::sync::Arc;
+
+use gpui_kit::component::button::Button;
+use gpui_kit::component::checkbox::Checkbox;
+use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::table::{DataTable, TableEvent, TableState};
+use gpui_kit::component::{ActiveTheme, Disableable, Icon, IconName, Sizable, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use rust_i18n::t;
+use s4mm_core::mods::ModList;
 
-use crate::model::Model;
-use crate::widgets::{empty_state, page_header};
+use super::columns::new_table;
+use super::mods_table::ModsTable;
+use crate::cli::problem_text;
+use crate::model::{Model, Mods};
+use crate::theme::Mono;
+use crate::widgets::{self, empty_state, hint, page_header};
 
 pub struct ModsView {
-	_subscription: Subscription,
+	model: Entity<Model>,
+	search: Entity<InputState>,
+	table: Entity<TableState<ModsTable>>,
+	/// The list the table shows, to refill it only when a new scan arrives.
+	shown: Option<Arc<ModList>>,
+	selected: Option<usize>,
+	_subscriptions: Vec<Subscription>,
 }
 
 impl ModsView {
-	pub fn new(model: Entity<Model>, cx: &mut Context<Self>) -> Self {
-		Self {
-			_subscription: cx.observe(&model, |_, _, cx| cx.notify()),
+	pub fn new(model: Entity<Model>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+		let search = widgets::new_input("", t!("mods.search").into_owned(), window, cx);
+		let (table, widths) = new_table(ModsTable::default(), &model, window, cx);
+		let subscriptions = vec![
+			widths,
+			cx.observe(&model, |this, _, cx| this.sync(cx)),
+			cx.observe(&table, |_, _, cx| cx.notify()),
+			cx.subscribe(&table, |this, table, event: &TableEvent, cx| match event {
+				TableEvent::SelectRow(row) => {
+					this.selected = Some(*row);
+					cx.notify();
+				}
+				TableEvent::DoubleClickedRow(row) => {
+					if let Some(m) = table.read(cx).delegate().row(*row)
+						&& let Some(game) = &this.model.read(cx).game
+					{
+						widgets::open_with_desktop(game.mods_dir().join(&m.folder));
+					}
+				}
+				_ => {}
+			}),
+			cx.subscribe(&search, |this, _, event: &InputEvent, cx| {
+				if matches!(event, InputEvent::Change) {
+					this.apply_filter(cx);
+				}
+			}),
+		];
+		let mut view = Self {
+			model,
+			search,
+			table,
+			shown: None,
+			selected: None,
+			_subscriptions: subscriptions,
+		};
+		view.sync(cx);
+		view
+	}
+
+	fn sync(&mut self, cx: &mut Context<Self>) {
+		let list = match &self.model.read(cx).mods {
+			Mods::Ready(list) => Some(list.clone()),
+			_ => None,
+		};
+		let changed = match (&list, &self.shown) {
+			(Some(a), Some(b)) => !Arc::ptr_eq(a, b),
+			(None, None) => false,
+			_ => true,
+		};
+		if changed {
+			self.shown = list.clone();
+			self.selected = None;
+			self.table.update(cx, |table, cx| {
+				table.clear_selection(cx);
+				table.delegate_mut().set_list(list.unwrap_or_default());
+				table.refresh(cx);
+			});
+		}
+		cx.notify();
+	}
+
+	fn apply_filter(&mut self, cx: &mut Context<Self>) {
+		let filter = widgets::text(&self.search, cx);
+		let problems_only = self.model.read(cx).ui.mods.problems_only;
+		self.selected = None;
+		self.table.update(cx, |table, cx| {
+			table.clear_selection(cx);
+			table.delegate_mut().set_filter(&filter, problems_only);
+			table.refresh(cx);
+		});
+		cx.notify();
+	}
+
+	fn set_problems_only(&mut self, value: bool, cx: &mut Context<Self>) {
+		self.model.update(cx, |model, _| {
+			model.ui.mods.problems_only = value;
+			model.save_ui();
+		});
+		self.apply_filter(cx);
+	}
+
+	fn toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+		let model = self.model.read(cx);
+		let has_game = model.game.is_some();
+		let scanning = matches!(model.mods, Mods::Scanning);
+		let mods_dir = model.game.as_ref().map(|g| g.mods_dir());
+		h_flex()
+			.gap_2()
+			.child(div().w(px(280.)).child(Input::new(&self.search).small()))
+			.child(
+				Checkbox::new("problems-only")
+					.label(t!("mods.problems_only").into_owned())
+					.checked(model.ui.mods.problems_only)
+					.on_click(cx.listener(|this, checked: &bool, _, cx| {
+						this.set_problems_only(*checked, cx);
+					})),
+			)
+			.child(div().flex_1())
+			.child(
+				Button::new("mods-refresh")
+					.icon(Icon::new(IconName::RefreshCw))
+					.label(t!("mods.refresh"))
+					.small()
+					.outline()
+					.loading(scanning)
+					.disabled(!has_game || scanning)
+					.on_click(cx.listener(|this, _, _, cx| {
+						this.model.update(cx, |m, cx| m.rescan(cx));
+					})),
+			)
+			.child(
+				Button::new("mods-open")
+					.icon(Icon::new(IconName::FolderOpen))
+					.label(t!("mods.open_folder"))
+					.small()
+					.outline()
+					.disabled(mods_dir.is_none())
+					.on_click(move |_, _, _| {
+						if let Some(dir) = &mods_dir {
+							widgets::open_with_desktop(dir);
+						}
+					}),
+			)
+	}
+
+	/// The files of the selected mod that the game will not load.
+	fn details(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+		let table = self.table.read(cx);
+		let m = table.delegate().row(self.selected?)?;
+		let problems: Vec<_> = m
+			.files
+			.iter()
+			.filter_map(|f| {
+				f.problem
+					.as_ref()
+					.map(|p| (f.path.display().to_string(), problem_text(p)))
+			})
+			.collect();
+		if problems.is_empty() {
+			return None;
+		}
+		let theme = cx.theme().clone();
+		Some(
+			v_flex()
+				.id("mod-problems")
+				.max_h(px(160.))
+				.overflow_y_scroll()
+				.gap_1()
+				.p_3()
+				.rounded(theme.radius)
+				.border_1()
+				.border_color(theme.warning.opacity(0.5))
+				.bg(theme.warning.opacity(0.08))
+				.child(
+					div()
+						.font_weight(FontWeight::SEMIBOLD)
+						.child(t!("mods.problems_in", name = m.name).into_owned()),
+				)
+				.children(problems.into_iter().map(|(path, text)| {
+					v_flex()
+						.child(div().mono(cx).text_sm().child(path))
+						.child(div().text_sm().text_color(theme.warning).child(text))
+				}))
+				.into_any_element(),
+		)
+	}
+
+	fn body(&self, cx: &mut Context<Self>) -> AnyElement {
+		let model = self.model.read(cx);
+		if model.game.is_none() {
+			let text = if model.games_loaded {
+				t!("mods.no_game")
+			} else {
+				t!("game.loading")
+			};
+			return empty_state(text, cx);
+		}
+		match &model.mods {
+			Mods::None | Mods::Scanning => empty_state(t!("mods.scanning"), cx),
+			Mods::Failed(error) => empty_state(error.clone(), cx),
+			Mods::Ready(list) if list.mods.is_empty() => empty_state(t!("mods.empty"), cx),
+			Mods::Ready(list) => {
+				let summary = t!(
+					"mods.summary",
+					shown = self.table.read(cx).delegate().shown(),
+					mods = list.mods.len(),
+					files = list.files(),
+					problems = list.problems()
+				)
+				.into_owned();
+				v_flex()
+					.size_full()
+					.gap_2()
+					.child(hint(summary, cx))
+					.child(
+						div()
+							.flex_1()
+							.min_h_0()
+							.child(DataTable::new(&self.table).stripe(true)),
+					)
+					.children(self.details(cx))
+					.into_any_element()
+			}
 		}
 	}
 }
 
 impl Render for ModsView {
 	fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+		let subtitle = self
+			.model
+			.read(cx)
+			.game
+			.as_ref()
+			.map(|g| g.mods_dir().display().to_string());
 		v_flex()
 			.size_full()
 			.p_5()
 			.gap_4()
-			.child(page_header(
-				t!("page.mods").into_owned(),
-				Some(t!("mods.subtitle").into_owned()),
-				cx,
-			))
-			.child(
-				div()
-					.flex_1()
-					.min_h_0()
-					.child(empty_state(t!("mods.empty"), cx)),
-			)
+			.child(page_header(t!("page.mods").into_owned(), subtitle, cx))
+			.child(self.toolbar(cx))
+			.child(div().flex_1().min_h_0().child(self.body(cx)))
 	}
 }

@@ -1,11 +1,13 @@
-//! State every page shares: engine, settings, tasks.
+//! State every page shares: engine, settings, the game, its mods, tasks.
 
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui_kit::*;
-use s4mm_core::engine::{TaskId, TaskSnapshot, TaskState};
-use s4mm_core::{AppPaths, Command, Engine, Event, Settings};
+use s4mm_core::engine::{RequestId, TaskId, TaskSnapshot, TaskState};
+use s4mm_core::mods::ModList;
+use s4mm_core::{AppPaths, Command, Engine, Event, Game, Games, Settings};
 
 use crate::ui_state::UiState;
 
@@ -61,10 +63,24 @@ pub struct TaskFinished {
 	pub took: Duration,
 }
 
+/// The scan of the current game's Mods folder.
+pub enum Mods {
+	None,
+	Scanning,
+	Ready(Arc<ModList>),
+	Failed(String),
+}
+
 pub struct Model {
 	pub engine: Rc<Engine>,
 	pub paths: AppPaths,
 	pub settings: Settings,
+	pub games: Arc<Games>,
+	pub games_loaded: bool,
+	pub game: Option<Game>,
+	pub mods: Mods,
+	scan_request: Option<RequestId>,
+	next_request: RequestId,
 	pub tasks: Vec<TaskView>,
 	pub ui: UiState,
 }
@@ -79,9 +95,54 @@ impl Model {
 			engine,
 			paths,
 			settings,
+			games: Arc::default(),
+			games_loaded: false,
+			game: None,
+			mods: Mods::None,
+			scan_request: None,
+			next_request: 0,
 			tasks: Vec::new(),
 			ui,
 		}
+	}
+
+	pub fn request_id(&mut self) -> RequestId {
+		self.next_request += 1;
+		self.next_request
+	}
+
+	pub fn set_game(&mut self, game: Option<Game>, cx: &mut Context<Self>) {
+		let dir = game.as_ref().map(|g| g.user_dir.clone());
+		self.game = game;
+		if self.settings.current_game != dir {
+			self.update_settings(|s| s.current_game = dir, cx);
+		}
+		self.rescan(cx);
+	}
+
+	/// Reads the Mods folder again; answers to earlier scans are dropped.
+	pub fn rescan(&mut self, cx: &mut Context<Self>) {
+		let Some(mods_dir) = self.game.as_ref().map(Game::mods_dir) else {
+			self.scan_request = None;
+			self.mods = Mods::None;
+			cx.notify();
+			return;
+		};
+		let request = self.request_id();
+		self.scan_request = Some(request);
+		self.mods = Mods::Scanning;
+		self.send(Command::ScanMods { request, mods_dir });
+		cx.notify();
+	}
+
+	/// Saves the change, then looks for the game again with it.
+	pub fn update_game_settings(
+		&mut self,
+		change: impl FnOnce(&mut Settings),
+		cx: &mut Context<Self>,
+	) {
+		self.update_settings(change, cx);
+		self.send(Command::RefreshGames);
 	}
 
 	pub fn send(&self, command: Command) {
@@ -118,6 +179,27 @@ impl Model {
 	/// Takes in what the engine reports; what the pages need is passed on.
 	pub fn handle(&mut self, event: Event, cx: &mut Context<Self>) {
 		match event {
+			Event::GamesLoaded(games) => {
+				self.games_loaded = true;
+				let saved = self
+					.game
+					.as_ref()
+					.map(|g| g.user_dir.clone())
+					.or_else(|| self.settings.current_game.clone());
+				let game = games.current(saved.as_deref());
+				self.games = games;
+				self.set_game(game, cx);
+			}
+			Event::ModsScanned { request, result } => {
+				if self.scan_request == Some(request) {
+					self.scan_request = None;
+					self.mods = match result {
+						Ok(list) => Mods::Ready(list),
+						Err(error) => Mods::Failed(error),
+					};
+					cx.notify();
+				}
+			}
 			Event::TaskUpdated(snapshot) => {
 				match self.tasks.iter_mut().find(|t| t.snapshot.id == snapshot.id) {
 					Some(task) => {

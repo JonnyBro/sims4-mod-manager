@@ -1,5 +1,6 @@
 //! What the window remembers between runs.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use gpui_kit::*;
@@ -11,6 +12,15 @@ pub struct UiState {
 	pub window: Option<SavedBounds>,
 	pub page: String,
 	pub tasks_open: bool,
+	pub mods: ModsPrefs,
+	/// Column widths per table, see `views::columns`.
+	pub columns: BTreeMap<String, Vec<f32>>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ModsPrefs {
+	pub problems_only: bool,
 }
 
 impl Default for UiState {
@@ -19,6 +29,8 @@ impl Default for UiState {
 			window: None,
 			page: String::new(),
 			tasks_open: true,
+			mods: ModsPrefs::default(),
+			columns: BTreeMap::new(),
 		}
 	}
 }

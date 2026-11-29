@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::sidebar::{
 	Sidebar, SidebarCollapsible, SidebarFooter, SidebarGroup, SidebarHeader, SidebarMenu,
@@ -20,6 +21,7 @@ use gpui_kit::*;
 use rust_i18n::t;
 use s4mm_core::app_update::Release;
 use s4mm_core::engine::{TaskKind, TaskSnapshot, TaskState};
+use s4mm_core::game::Source;
 use s4mm_core::{AppPaths, Command, Engine, Event, Settings};
 
 use crate::icons::AppIcon;
@@ -107,11 +109,13 @@ impl Shell {
 		let (wake_tx, wake_rx) = smol::channel::unbounded::<()>();
 		let engine = Engine::start(
 			paths.clone(),
+			settings.clone(),
 			Arc::new(move || {
 				let _ = wake_tx.try_send(());
 			}),
 		)
 		.expect("start engine");
+		engine.send(Command::RefreshGames);
 		let model = cx.new(|_| Model::new(Rc::new(engine), paths, settings));
 
 		let pump = {
@@ -192,7 +196,7 @@ impl Shell {
 
 		let page = Page::from_key(&model.read(cx).ui.page).unwrap_or(Page::Mods);
 		let shell = Self {
-			mods: cx.new(|cx| ModsView::new(model.clone(), cx)),
+			mods: cx.new(|cx| ModsView::new(model.clone(), window, cx)),
 			settings: cx.new(|cx| SettingsView::new(model.clone(), cx)),
 			tasks: cx.new(|cx| TasksPanel::new(model.clone(), cx)),
 			model,
@@ -364,31 +368,67 @@ impl Shell {
 			.on_click(cx.listener(move |this, _, _, cx| this.set_page(page, cx)))
 	}
 
-	fn header(&self, cx: &mut Context<Self>) -> impl IntoElement {
+	/// The game every page works with, and a menu to switch it.
+	fn game_switcher(&self, cx: &mut Context<Self>) -> impl IntoElement {
+		let model = self.model.read(cx);
 		let theme = cx.theme();
-		SidebarHeader::new().w_full().child(
-			h_flex()
-				.w_full()
-				.gap_2()
-				.child(
-					Icon::from(AppIcon::Mods)
-						.text_color(theme.primary)
-						.flex_shrink_0(),
-				)
-				.child(
-					v_flex()
-						.flex_1()
-						.min_w_0()
-						.child(div().truncate().font_semibold().child("The Sims 4"))
-						.child(
-							div()
-								.text_xs()
-								.text_color(theme.muted_foreground)
-								.truncate()
-								.child(t!("game.not_found").into_owned()),
-						),
-				),
-		)
+		let subtitle = match &model.game {
+			Some(game) => source_label(game),
+			None if !model.games_loaded => t!("game.loading").into_owned(),
+			None => t!("game.not_found").into_owned(),
+		};
+		let games = model.games.found.clone();
+		let current = model.game.as_ref().map(|g| g.user_dir.clone());
+		let model = self.model.downgrade();
+		SidebarHeader::new()
+			.w_full()
+			.child(
+				h_flex()
+					.w_full()
+					.gap_2()
+					.child(
+						Icon::from(AppIcon::Mods)
+							.text_color(theme.primary)
+							.flex_shrink_0(),
+					)
+					.child(
+						v_flex()
+							.flex_1()
+							.min_w_0()
+							.child(div().truncate().font_semibold().child("The Sims 4"))
+							.child(
+								div()
+									.text_xs()
+									.text_color(theme.muted_foreground)
+									.truncate()
+									.child(subtitle),
+							),
+					)
+					.child(
+						Icon::new(IconName::ChevronsUpDown)
+							.small()
+							.text_color(theme.muted_foreground),
+					),
+			)
+			.dropdown_menu(move |mut menu, _, _| {
+				for game in &games {
+					let model = model.clone();
+					let chosen = game.clone();
+					menu = menu.item(
+						PopupMenuItem::new(format!(
+							"{} ({})",
+							source_label(game),
+							game.user_dir.display()
+						))
+						.checked(current.as_ref() == Some(&game.user_dir))
+						.on_click(move |_, _, cx| {
+							let chosen = chosen.clone();
+							let _ = model.update(cx, |m, cx| m.set_game(Some(chosen), cx));
+						}),
+					);
+				}
+				menu
+			})
 	}
 
 	fn sidebar(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -397,7 +437,7 @@ impl Shell {
 		Sidebar::new("sidebar")
 			.collapsible(SidebarCollapsible::None)
 			.w(px(230.))
-			.header(self.header(cx))
+			.header(self.game_switcher(cx))
 			.child(
 				SidebarGroup::new(t!("nav.main")).child(
 					SidebarMenu::new().children(
@@ -436,6 +476,19 @@ impl Shell {
 						),
 				),
 			)
+	}
+}
+
+/// Where the game was found and its version.
+pub fn source_label(game: &s4mm_core::Game) -> String {
+	let source = match &game.source {
+		Source::Steam { .. } => "Steam".to_owned(),
+		Source::Wine { .. } => "Wine".to_owned(),
+		Source::Custom => t!("game.custom").into_owned(),
+	};
+	match &game.version {
+		Some(version) => format!("{source} {version}"),
+		None => source,
 	}
 }
 

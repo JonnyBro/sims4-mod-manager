@@ -9,12 +9,14 @@ use std::sync::Arc;
 use std::sync::mpsc as std_mpsc;
 use std::thread::JoinHandle;
 
+use rust_i18n::t;
 use tokio::sync::mpsc;
 
+use crate::game::Games;
 use crate::paths::AppPaths;
 use crate::settings::Settings;
 
-pub use messages::{Command, Event};
+pub use messages::{Command, Event, RequestId};
 pub use task::{TaskId, TaskKind, TaskSnapshot, TaskState};
 
 /// Called after every event so the UI can wake up and repaint.
@@ -41,7 +43,7 @@ pub struct Engine {
 }
 
 impl Engine {
-	pub fn start(paths: AppPaths, notify: Notifier) -> std::io::Result<Self> {
+	pub fn start(paths: AppPaths, settings: Settings, notify: Notifier) -> std::io::Result<Self> {
 		let runtime = tokio::runtime::Builder::new_multi_thread()
 			.enable_all()
 			.thread_name("engine-worker")
@@ -55,7 +57,7 @@ impl Engine {
 		let thread = std::thread::Builder::new()
 			.name("engine".into())
 			.spawn(move || {
-				runtime.block_on(run(paths, cmd_rx, sink));
+				runtime.block_on(run(paths, settings, cmd_rx, sink));
 				// Jobs still running must not keep the app from quitting.
 				runtime.shutdown_timeout(std::time::Duration::from_secs(3));
 			})?;
@@ -95,6 +97,7 @@ impl Drop for Engine {
 #[derive(Clone)]
 pub(crate) struct Context {
 	paths: AppPaths,
+	settings: Arc<Settings>,
 	sink: EventSink,
 	tasks: task::Tasks,
 	scratch: Arc<Scratch>,
@@ -140,18 +143,40 @@ impl Drop for Scratch {
 	}
 }
 
-async fn run(paths: AppPaths, mut commands: mpsc::UnboundedReceiver<Command>, sink: EventSink) {
+async fn run(
+	paths: AppPaths,
+	settings: Settings,
+	mut commands: mpsc::UnboundedReceiver<Command>,
+	sink: EventSink,
+) {
 	tracing::info!("engine started");
-	let context = Context {
+	let mut context = Context {
 		scratch: Arc::new(Scratch::create(&paths)),
 		paths,
+		settings: Arc::new(settings),
 		tasks: task::Tasks::new(sink.clone()),
 		sink,
 	};
 
 	while let Some(command) = commands.recv().await {
 		match command {
-			Command::SaveSettings(settings) => save_settings(&context, settings).await,
+			Command::SaveSettings(settings) => save_settings(&mut context, settings).await,
+			Command::RefreshGames => {
+				let settings = context.settings.clone();
+				let sink = context.sink.clone();
+				tokio::task::spawn_blocking(move || {
+					sink.emit(Event::GamesLoaded(Arc::new(Games::scan(&settings))));
+				});
+			}
+			Command::ScanMods { request, mods_dir } => {
+				let sink = context.sink.clone();
+				tokio::task::spawn_blocking(move || {
+					let result = crate::mods::scan(&mods_dir).map(Arc::new).map_err(|e| {
+						t!("err.io", path = mods_dir.display(), source = e).into_owned()
+					});
+					sink.emit(Event::ModsScanned { request, result });
+				});
+			}
 			Command::Cancel(id) => context.tasks.cancel(id),
 			Command::CheckUpdate => {
 				tokio::spawn(update::check(context.clone()));
@@ -165,12 +190,15 @@ async fn run(paths: AppPaths, mut commands: mpsc::UnboundedReceiver<Command>, si
 	tracing::info!("engine stopped");
 }
 
-async fn save_settings(context: &Context, settings: Settings) {
+async fn save_settings(context: &mut Context, settings: Settings) {
 	let paths = context.paths.clone();
 	let to_save = settings.clone();
 	let saved = tokio::task::spawn_blocking(move || to_save.save(&paths)).await;
 	match saved {
-		Ok(Ok(())) => context.sink.emit(Event::SettingsSaved(settings)),
+		Ok(Ok(())) => {
+			context.settings = Arc::new(settings.clone());
+			context.sink.emit(Event::SettingsSaved(settings));
+		}
 		Ok(Err(e)) => context.sink.emit(Event::SettingsSaveFailed(e.to_string())),
 		Err(e) => context.sink.emit(Event::SettingsSaveFailed(e.to_string())),
 	}
@@ -198,7 +226,7 @@ mod tests {
 		let root = tempfile::tempdir().unwrap();
 		let paths = AppPaths::under(root.path());
 		paths.ensure_exist().unwrap();
-		let engine = Engine::start(paths.clone(), Arc::new(|| {})).unwrap();
+		let engine = Engine::start(paths.clone(), Settings::default(), Arc::new(|| {})).unwrap();
 		let settings = Settings {
 			skip_update_check: true,
 			..Settings::default()
@@ -207,5 +235,35 @@ mod tests {
 		let event = wait_for(&engine, |e| matches!(e, Event::SettingsSaved(_)));
 		assert!(matches!(event, Event::SettingsSaved(s) if s == settings));
 		assert_eq!(Settings::load(&paths).unwrap(), settings);
+	}
+
+	#[test]
+	fn scans_mods() {
+		let root = tempfile::tempdir().unwrap();
+		let paths = AppPaths::under(root.path());
+		paths.ensure_exist().unwrap();
+		let mods_dir = root.path().join("Mods");
+		std::fs::create_dir_all(&mods_dir).unwrap();
+		std::fs::write(mods_dir.join("a.package"), b"x").unwrap();
+		let engine = Engine::start(paths, Settings::default(), Arc::new(|| {})).unwrap();
+		engine.send(Command::ScanMods {
+			request: 7,
+			mods_dir: mods_dir.clone(),
+		});
+		let event = wait_for(&engine, |e| matches!(e, Event::ModsScanned { .. }));
+		let Event::ModsScanned { request, result } = event else {
+			unreachable!()
+		};
+		assert_eq!(request, 7);
+		assert_eq!(result.unwrap().files(), 1);
+
+		engine.send(Command::ScanMods {
+			request: 8,
+			mods_dir: mods_dir.join("missing"),
+		});
+		let event = wait_for(&engine, |e| {
+			matches!(e, Event::ModsScanned { request: 8, .. })
+		});
+		assert!(matches!(event, Event::ModsScanned { result: Err(_), .. }));
 	}
 }

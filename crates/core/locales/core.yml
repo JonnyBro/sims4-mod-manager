@@ -41,3 +41,21 @@ net.write_failed:
 net.cancelled:
   en: "Cancelled."
   ru: "Отменено."
+dbpf.io:
+  en: "Could not read the package: %{error}"
+  ru: "Не удалось прочитать пакет: %{error}"
+dbpf.not_dbpf:
+  en: "Not a package file."
+  ru: "Это не файл пакета."
+dbpf.version:
+  en: "Unsupported package version %{major}.%{minor}."
+  ru: "Неподдерживаемая версия пакета: %{major}.%{minor}."
+dbpf.corrupt:
+  en: "The package index is damaged."
+  ru: "Индекс пакета повреждён."
+script.io:
+  en: "Could not read the script: %{error}"
+  ru: "Не удалось прочитать скрипт: %{error}"
+script.not_zip:
+  en: "Not a script archive."
+  ru: "Это не архив скрипта."

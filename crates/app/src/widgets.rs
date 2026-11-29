@@ -1,8 +1,9 @@
 //! Pieces every page builds with.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use gpui_kit::component::button::Button;
+use gpui_kit::component::input::InputState;
 use gpui_kit::component::{ActiveTheme, Selectable, Sizable, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
@@ -86,5 +87,85 @@ pub fn open_folder_of(path: &Path) {
 		open_with_desktop(path);
 	} else if let Some(parent) = path.parent() {
 		open_with_desktop(parent);
+	}
+}
+
+/// The trimmed text of an input.
+pub fn text(input: &Entity<InputState>, cx: &App) -> String {
+	input.read(cx).value().trim().to_owned()
+}
+
+pub fn new_input(
+	value: &str,
+	placeholder: String,
+	window: &mut Window,
+	cx: &mut App,
+) -> Entity<InputState> {
+	let value = value.to_owned();
+	cx.new(|cx| {
+		InputState::new(window, cx)
+			.placeholder(placeholder)
+			.default_value(value)
+	})
+}
+
+/// Opens the system folder picker; `on_pick` gets the chosen folder.
+pub fn pick_folder<V: 'static>(
+	window: &mut Window,
+	cx: &mut Context<V>,
+	on_pick: impl FnOnce(&mut V, PathBuf, &mut Window, &mut Context<V>) + 'static,
+) {
+	let paths = cx.prompt_for_paths(PathPromptOptions {
+		files: false,
+		directories: true,
+		multiple: false,
+		prompt: None,
+	});
+	cx.spawn_in(window, async move |this, cx| {
+		if let Ok(Ok(Some(mut paths))) = paths.await
+			&& let Some(path) = paths.pop()
+		{
+			let _ = this.update_in(cx, |this, window, cx| on_pick(this, path, window, cx));
+		}
+	})
+	.detach();
+}
+
+pub fn format_size(bytes: u64) -> String {
+	const UNITS: [&str; 5] = ["B", "KiB", "MiB", "GiB", "TiB"];
+	let mut value = bytes as f64;
+	let mut unit = 0;
+	while value >= 1024. && unit + 1 < UNITS.len() {
+		value /= 1024.;
+		unit += 1;
+	}
+	if unit == 0 {
+		format!("{bytes} B")
+	} else {
+		format!("{value:.1} {}", UNITS[unit])
+	}
+}
+
+pub fn format_date(unix: i64) -> String {
+	chrono::DateTime::from_timestamp(unix, 0)
+		.map(|t| {
+			t.with_timezone(&chrono::Local)
+				.format("%Y-%m-%d")
+				.to_string()
+		})
+		.unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	// gpui_kit's prelude has a `test` attribute of its own.
+	use ::core::prelude::v1::test;
+
+	#[test]
+	fn sizes() {
+		assert_eq!(format_size(512), "512 B");
+		assert_eq!(format_size(1536), "1.5 KiB");
+		assert_eq!(format_size(3 * 1024 * 1024 * 1024), "3.0 GiB");
 	}
 }
