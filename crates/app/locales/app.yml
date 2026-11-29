@@ -320,3 +320,42 @@ mods.cfg_changed:
 mods.cfg_restore:
   en: "Restore"
   ru: "Восстановить"
+profile.name_placeholder:
+  en: "Profile name"
+  ru: "Название профиля"
+profile.current:
+  en: "Profile: %{name}"
+  ru: "Профиль: %{name}"
+profile.new:
+  en: "New Profile..."
+  ru: "Новый профиль..."
+profile.new_title:
+  en: "New profile from the mods turned on now"
+  ru: "Новый профиль из модов, включённых сейчас"
+profile.create:
+  en: "Create"
+  ru: "Создать"
+profile.rename:
+  en: "Rename..."
+  ru: "Переименовать..."
+profile.rename_title:
+  en: "Rename profile"
+  ru: "Переименовать профиль"
+profile.save:
+  en: "Save"
+  ru: "Сохранить"
+profile.delete_current:
+  en: "Delete This Profile..."
+  ru: "Удалить этот профиль..."
+profile.delete_title:
+  en: "Delete profile?"
+  ru: "Удалить профиль?"
+profile.delete_text:
+  en: "Profile \"%{name}\" will be deleted and the next one turned on. The mod files stay where they are."
+  ru: "Профиль \"%{name}\" будет удалён, включится следующий. Файлы модов останутся на месте."
+profile.delete:
+  en: "Delete"
+  ru: "Удалить"
+cli.profile_off:
+  en: "turned off: %{n}"
+  ru: "выключено: %{n}"

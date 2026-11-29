@@ -17,6 +17,7 @@ icon_assets!(
 		Folder,
 		FolderOpen,
 		Image,
+		Layers,
 		ListTodo,
 		Package,
 		Plus,

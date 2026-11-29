@@ -1,16 +1,21 @@
+use std::cell::Cell;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::checkbox::Checkbox;
+use gpui_kit::component::dialog::DialogFooter;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
 use gpui_kit::component::table::{DataTable, TableEvent, TableState};
 use gpui_kit::component::{
-	ActiveTheme, Disableable, Icon, IconName, Sizable, Size, h_flex, v_flex,
+	ActiveTheme, Disableable, Icon, IconName, Sizable, Size, WindowExt, h_flex, v_flex,
 };
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use rust_i18n::t;
 use s4mm_core::mods::{ModList, ResourceCfg};
+use s4mm_core::profiles::Action;
 use s4mm_core::tree::Tree;
 
 use super::columns::new_table;
@@ -23,6 +28,8 @@ use crate::widgets::{self, empty_state, hint, page_header};
 pub struct ModsView {
 	model: Entity<Model>,
 	search: Entity<InputState>,
+	/// The name field of the profile dialogs.
+	profile_name: Entity<InputState>,
 	table: Entity<TableState<ModsTable>>,
 	/// The list the table shows, to refill it only when a new scan arrives.
 	shown: Option<Arc<ModList>>,
@@ -33,6 +40,8 @@ pub struct ModsView {
 impl ModsView {
 	pub fn new(model: Entity<Model>, window: &mut Window, cx: &mut Context<Self>) -> Self {
 		let search = widgets::new_input("", t!("mods.search").into_owned(), window, cx);
+		let profile_name =
+			widgets::new_input("", t!("profile.name_placeholder").into_owned(), window, cx);
 		let mut delegate = ModsTable::default();
 		delegate.set_model(model.downgrade());
 		let (table, widths) = new_table(delegate, &model, window, cx);
@@ -73,6 +82,7 @@ impl ModsView {
 		let mut view = Self {
 			model,
 			search,
+			profile_name,
 			table,
 			shown: None,
 			selected: None,
@@ -141,6 +151,163 @@ impl ModsView {
 		});
 	}
 
+	/// Asks for a profile name; `action` turns the typed name into what to do.
+	fn ask_name(
+		&mut self,
+		title: String,
+		initial: String,
+		ok: String,
+		action: impl Fn(String) -> Action + 'static,
+		window: &mut Window,
+		cx: &mut Context<Self>,
+	) {
+		let input = self.profile_name.clone();
+		widgets::set_text(&input, initial, window, cx);
+		let model = self.model.clone();
+		let action = Rc::new(action);
+		let focus = Cell::new(true);
+		window.open_dialog(cx, move |dialog, window, cx| {
+			if focus.replace(false) {
+				input.focus_handle(cx).focus(window, cx);
+			}
+			let submit = {
+				let (input, model, action) = (input.clone(), model.clone(), action.clone());
+				move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+					let name = input.read(cx).value().trim().to_owned();
+					model.update(cx, |m, _| m.profile(action(name)));
+					window.close_dialog(cx);
+				}
+			};
+			dialog
+				.title(title.clone())
+				.w(px(420.))
+				.child(Input::new(&input))
+				.footer(
+					DialogFooter::new()
+						.child(
+							Button::new("profile-cancel")
+								.label(t!("common.cancel"))
+								.outline()
+								.on_click(|_, window, cx| window.close_dialog(cx)),
+						)
+						.child(
+							Button::new("profile-ok")
+								.label(ok.clone())
+								.primary()
+								.on_click(submit),
+						),
+				)
+		});
+	}
+
+	fn confirm_delete(&mut self, name: String, window: &mut Window, cx: &mut Context<Self>) {
+		let model = self.model.clone();
+		window.open_dialog(cx, move |dialog, _, _| {
+			let (model, name) = (model.clone(), name.clone());
+			dialog
+				.title(t!("profile.delete_title").into_owned())
+				.w(px(420.))
+				.child(t!("profile.delete_text", name = name).into_owned())
+				.footer(
+					DialogFooter::new()
+						.child(
+							Button::new("profile-cancel")
+								.label(t!("common.cancel"))
+								.outline()
+								.on_click(|_, window, cx| window.close_dialog(cx)),
+						)
+						.child(
+							Button::new("profile-delete")
+								.label(t!("profile.delete"))
+								.danger()
+								.on_click(move |_, window, cx| {
+									let name = name.clone();
+									model.update(cx, |m, _| m.profile(Action::Delete(name)));
+									window.close_dialog(cx);
+								}),
+						),
+				)
+		});
+	}
+
+	fn profile_button(&self, cx: &mut Context<Self>) -> AnyElement {
+		let model = self.model.read(cx);
+		let Some(profiles) = model.profiles.clone() else {
+			return div().into_any_element();
+		};
+		let view = cx.entity().downgrade();
+		let model = self.model.downgrade();
+		Button::new("profiles")
+			.icon(Icon::new(gpui_kit::assets::IconName::Layers))
+			.label(t!("profile.current", name = profiles.active).into_owned())
+			.small()
+			.outline()
+			.dropdown_caret(true)
+			.dropdown_menu(move |mut menu, _, _| {
+				for name in profiles.profiles.keys() {
+					let model = model.clone();
+					let chosen = name.clone();
+					menu = menu.item(
+						PopupMenuItem::new(name.clone())
+							.checked(*name == profiles.active)
+							.on_click(move |_, _, cx| {
+								let chosen = chosen.clone();
+								let _ = model.update(cx, |m, _| m.profile(Action::Switch(chosen)));
+							}),
+					);
+				}
+				let active = profiles.active.clone();
+				let (create, rename, delete) = (view.clone(), view.clone(), view.clone());
+				let rename_from = active.clone();
+				menu.separator()
+					.item(
+						PopupMenuItem::new(t!("profile.new"))
+							.icon(Icon::new(IconName::Plus))
+							.on_click(move |_, window, cx| {
+								let _ = create.update(cx, |this, cx| {
+									this.ask_name(
+										t!("profile.new_title").into_owned(),
+										String::new(),
+										t!("profile.create").into_owned(),
+										Action::Create,
+										window,
+										cx,
+									);
+								});
+							}),
+					)
+					.item(PopupMenuItem::new(t!("profile.rename")).on_click(
+						move |_, window, cx| {
+							let from = rename_from.clone();
+							let _ = rename.update(cx, |this, cx| {
+								this.ask_name(
+									t!("profile.rename_title").into_owned(),
+									from.clone(),
+									t!("profile.save").into_owned(),
+									move |to| Action::Rename {
+										from: from.clone(),
+										to,
+									},
+									window,
+									cx,
+								);
+							});
+						},
+					))
+					.item(
+						PopupMenuItem::new(t!("profile.delete_current"))
+							.icon(Icon::new(gpui_kit::assets::IconName::Trash))
+							.disabled(profiles.profiles.len() < 2)
+							.on_click(move |_, window, cx| {
+								let name = active.clone();
+								let _ = delete
+									.update(cx, |this, cx| this.confirm_delete(name, window, cx));
+							}),
+					)
+			})
+			.into_any_element()
+	}
+
 	fn toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
 		let model = self.model.read(cx);
 		let has_game = model.game.is_some();
@@ -158,6 +325,7 @@ impl ModsView {
 					})),
 			)
 			.child(div().flex_1())
+			.child(self.profile_button(cx))
 			.child(
 				Button::new("mods-install")
 					.icon(Icon::new(IconName::Plus))

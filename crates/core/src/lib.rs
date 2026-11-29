@@ -11,6 +11,7 @@ pub mod install;
 pub mod mods;
 pub mod net;
 pub mod paths;
+pub mod profiles;
 pub mod script;
 pub mod settings;
 pub mod steam;

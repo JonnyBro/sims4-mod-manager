@@ -235,6 +235,11 @@ impl Shell {
 				let files = std::mem::take(&mut self.pending_install);
 				self.install(files, window, cx);
 			}
+			Event::Profiles {
+				result: Err(error), ..
+			} => {
+				window.push_notification(Notification::error(error.clone()), cx);
+			}
 			Event::FilesChanged { errors } => {
 				for error in errors {
 					window.push_notification(Notification::error(error.clone()), cx);

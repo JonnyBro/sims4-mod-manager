@@ -132,6 +132,10 @@ pub fn text(input: &Entity<InputState>, cx: &App) -> String {
 	input.read(cx).value().trim().to_owned()
 }
 
+pub fn set_text(input: &Entity<InputState>, value: String, window: &mut Window, cx: &mut App) {
+	input.update(cx, |state, cx| state.set_value(value, window, cx));
+}
+
 pub fn new_input(
 	value: &str,
 	placeholder: String,

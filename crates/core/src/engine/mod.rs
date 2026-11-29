@@ -222,6 +222,25 @@ async fn run(
 					sink.emit(Event::FilesChanged { errors });
 				});
 			}
+			Command::Profile { user_dir, action } => {
+				let sink = context.sink.clone();
+				let paths = context.paths.clone();
+				tokio::task::spawn_blocking(move || {
+					let renames = matches!(
+						action,
+						crate::profiles::Action::Switch(_) | crate::profiles::Action::Delete(_)
+					);
+					let result = crate::profiles::run(&paths, &user_dir, action);
+					let (result, errors) = match result {
+						Ok((game, errors)) => (Ok(Arc::new(game)), errors),
+						Err(e) => (Err(e.to_string()), Vec::new()),
+					};
+					sink.emit(Event::Profiles { user_dir, result });
+					if renames {
+						sink.emit(Event::FilesChanged { errors });
+					}
+				});
+			}
 			Command::Cancel(id) => context.tasks.cancel(id),
 			Command::CheckUpdate => {
 				tokio::spawn(update::check(context.clone()));

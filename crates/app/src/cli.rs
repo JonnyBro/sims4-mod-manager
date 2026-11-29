@@ -7,6 +7,7 @@ use clap::{Parser, Subcommand};
 use rust_i18n::t;
 use s4mm_core::game::Source;
 use s4mm_core::mods::{ModKind, PackageKind, Problem};
+use s4mm_core::profiles::Action;
 use s4mm_core::{AppPaths, Games, Settings};
 
 #[derive(Parser)]
@@ -34,6 +35,11 @@ pub enum Command {
 		#[arg(long)]
 		problems: bool,
 	},
+	/// Profiles of the current game: lists them, or switches to or creates the one named.
+	Profile {
+		#[command(subcommand)]
+		action: Option<ProfileCommand>,
+	},
 	/// Installs archives, folders or mod files into the current game.
 	Install {
 		#[arg(required = true)]
@@ -41,15 +47,66 @@ pub enum Command {
 	},
 }
 
+#[derive(Subcommand)]
+pub enum ProfileCommand {
+	Switch { name: String },
+	Create { name: String },
+}
+
 pub fn run(command: Command) -> ExitCode {
-	let settings = AppPaths::detect()
-		.and_then(|paths| Settings::load(&paths))
+	let paths = AppPaths::detect().and_then(|p| p.ensure_exist().map(|()| p));
+	let settings = paths
+		.as_ref()
+		.ok()
+		.and_then(|paths| Settings::load(paths).ok())
 		.unwrap_or_default();
 	rust_i18n::set_locale(settings.language.locale());
 	match command {
 		Command::Games => games(&settings),
 		Command::List { folder, problems } => list(&settings, folder, problems),
 		Command::Install { sources } => install(&settings, &sources),
+		Command::Profile { action } => match paths {
+			Ok(paths) => profile(&paths, &settings, action),
+			Err(e) => {
+				eprintln!("{e}");
+				ExitCode::FAILURE
+			}
+		},
+	}
+}
+
+fn profile(paths: &AppPaths, settings: &Settings, action: Option<ProfileCommand>) -> ExitCode {
+	let Some(game) = Games::scan(settings).current(settings.current_game.as_deref()) else {
+		eprintln!("{}", t!("cli.no_games"));
+		return ExitCode::FAILURE;
+	};
+	let action = match action {
+		None => Action::Load,
+		Some(ProfileCommand::Switch { name }) => Action::Switch(name),
+		Some(ProfileCommand::Create { name }) => Action::Create(name),
+	};
+	match s4mm_core::profiles::run(paths, &game.user_dir, action) {
+		Ok((profiles, errors)) => {
+			for (name, profile) in &profiles.profiles {
+				let mark = if *name == profiles.active { "*" } else { " " };
+				println!(
+					"{mark} {name}  ({})",
+					t!("cli.profile_off", n = profile.disabled.len())
+				);
+			}
+			for error in &errors {
+				eprintln!("{error}");
+			}
+			if errors.is_empty() {
+				ExitCode::SUCCESS
+			} else {
+				ExitCode::FAILURE
+			}
+		}
+		Err(e) => {
+			eprintln!("{e}");
+			ExitCode::FAILURE
+		}
 	}
 }
 

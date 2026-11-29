@@ -38,6 +38,11 @@ pub enum Command {
 	RestoreResourceCfg {
 		mods_dir: PathBuf,
 	},
+	/// Answered with [`Event::Profiles`], and [`Event::FilesChanged`] when files were renamed.
+	Profile {
+		user_dir: PathBuf,
+		action: crate::profiles::Action,
+	},
 	/// Renames files under `mods_dir`; answered with [`Event::FilesChanged`].
 	SetEnabled {
 		mods_dir: PathBuf,
@@ -59,6 +64,10 @@ pub enum Event {
 	ModsScanned {
 		request: RequestId,
 		result: Result<Arc<ModList>, String>,
+	},
+	Profiles {
+		user_dir: PathBuf,
+		result: Result<Arc<crate::profiles::GameProfiles>, String>,
 	},
 	/// The Mods folder changed; one message per file that failed.
 	FilesChanged {

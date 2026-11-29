@@ -95,3 +95,21 @@ task.install:
 task.installed:
   en: "Added: %{added}, updated: %{updated}, unchanged: %{same}, skipped (not mods): %{skipped}."
   ru: "Добавлено: %{added}, обновлено: %{updated}, без изменений: %{same}, пропущено (не моды): %{skipped}."
+profile.parse:
+  en: "Could not read the profiles in %{path}: %{error}"
+  ru: "Не удалось прочитать профили из %{path}: %{error}"
+profile.empty_name:
+  en: "The profile needs a name."
+  ru: "У профиля должно быть название."
+profile.exists:
+  en: "A profile named \"%{name}\" already exists."
+  ru: "Профиль \"%{name}\" уже есть."
+profile.missing:
+  en: "There is no profile named \"%{name}\"."
+  ru: "Профиля \"%{name}\" нет."
+profile.last:
+  en: "The only profile cannot be deleted."
+  ru: "Единственный профиль удалить нельзя."
+profile.default:
+  en: "Main"
+  ru: "Основной"

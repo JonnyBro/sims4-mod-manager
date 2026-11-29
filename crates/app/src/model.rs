@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use gpui_kit::*;
 use s4mm_core::engine::{RequestId, TaskId, TaskSnapshot, TaskState};
 use s4mm_core::mods::ModList;
+use s4mm_core::profiles::{Action, GameProfiles};
 use s4mm_core::{AppPaths, Command, Engine, Event, Game, Games, Settings};
 
 use crate::ui_state::UiState;
@@ -80,6 +81,7 @@ pub struct Model {
 	pub games_loaded: bool,
 	pub game: Option<Game>,
 	pub mods: Mods,
+	pub profiles: Option<Arc<GameProfiles>>,
 	scan_request: Option<RequestId>,
 	/// A scan is running; the last list stays on screen meanwhile.
 	pub scanning: bool,
@@ -102,6 +104,7 @@ impl Model {
 			games_loaded: false,
 			game: None,
 			mods: Mods::None,
+			profiles: None,
 			scan_request: None,
 			scanning: false,
 			next_request: 0,
@@ -117,10 +120,15 @@ impl Model {
 
 	pub fn set_game(&mut self, game: Option<Game>, cx: &mut Context<Self>) {
 		let dir = game.as_ref().map(|g| g.user_dir.clone());
-		if self.game.as_ref().map(|g| &g.user_dir) != dir.as_ref() {
+		let changed = self.game.as_ref().map(|g| &g.user_dir) != dir.as_ref();
+		if changed {
 			self.mods = Mods::None;
+			self.profiles = None;
 		}
 		self.game = game;
+		if changed {
+			self.profile(Action::Load);
+		}
 		if self.settings.current_game != dir {
 			self.update_settings(|s| s.current_game = dir, cx);
 		}
@@ -169,6 +177,15 @@ impl Model {
 			});
 		}
 		true
+	}
+
+	pub fn profile(&mut self, action: Action) {
+		if let Some(game) = &self.game {
+			self.send(Command::Profile {
+				user_dir: game.user_dir.clone(),
+				action,
+			});
+		}
 	}
 
 	pub fn fix_depth(&mut self, files: Vec<PathBuf>) {
@@ -261,6 +278,18 @@ impl Model {
 						Ok(list) => Mods::Ready(list),
 						Err(error) => Mods::Failed(error),
 					};
+					cx.notify();
+				}
+			}
+			Event::Profiles { user_dir, result } => {
+				if self.game.as_ref().map(|g| &g.user_dir) == Some(&user_dir) {
+					match result {
+						Ok(profiles) => self.profiles = Some(profiles),
+						Err(error) => cx.emit(EngineEvent(Event::Profiles {
+							user_dir,
+							result: Err(error),
+						})),
+					}
 					cx.notify();
 				}
 			}
