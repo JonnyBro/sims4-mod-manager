@@ -146,6 +146,28 @@ pub fn new_input(
 	})
 }
 
+/// Opens the system file picker for several files.
+pub fn pick_files<V: 'static>(
+	window: &mut Window,
+	cx: &mut Context<V>,
+	on_pick: impl FnOnce(&mut V, Vec<PathBuf>, &mut Window, &mut Context<V>) + 'static,
+) {
+	let paths = cx.prompt_for_paths(PathPromptOptions {
+		files: true,
+		directories: false,
+		multiple: true,
+		prompt: None,
+	});
+	cx.spawn_in(window, async move |this, cx| {
+		if let Ok(Ok(Some(paths))) = paths.await
+			&& !paths.is_empty()
+		{
+			let _ = this.update_in(cx, |this, window, cx| on_pick(this, paths, window, cx));
+		}
+	})
+	.detach();
+}
+
 /// Opens the system folder picker; `on_pick` gets the chosen folder.
 pub fn pick_folder<V: 'static>(
 	window: &mut Window,
@@ -166,6 +188,12 @@ pub fn pick_folder<V: 'static>(
 		}
 	})
 	.detach();
+}
+
+pub fn file_name(path: &Path) -> String {
+	path.file_name()
+		.map(|n| n.to_string_lossy().into_owned())
+		.unwrap_or_else(|| path.display().to_string())
 }
 
 pub fn format_size(bytes: u64) -> String {

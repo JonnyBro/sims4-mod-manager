@@ -14,6 +14,7 @@ pub type TaskId = u64;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TaskKind {
+	Install,
 	Update,
 }
 

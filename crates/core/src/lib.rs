@@ -7,6 +7,7 @@ pub mod dbpf;
 pub mod engine;
 pub mod error;
 pub mod game;
+pub mod install;
 pub mod mods;
 pub mod net;
 pub mod paths;

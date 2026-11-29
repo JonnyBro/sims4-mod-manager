@@ -20,20 +20,21 @@ use s4mm_core::{AppPaths, Settings};
 use tracing_subscriber::prelude::*;
 
 fn main() -> ExitCode {
-	if let Some(command) = cli::Cli::parse().command {
+	let args = cli::Cli::parse();
+	if let Some(command) = args.command {
 		return cli::run(command);
 	}
-	run_window();
+	run_window(args.files);
 	ExitCode::SUCCESS
 }
 
-fn run_window() {
+fn run_window(files: Vec<PathBuf>) {
 	let paths = match AppPaths::detect().and_then(|p| p.ensure_exist().map(|()| p)) {
 		Ok(paths) => paths,
 		Err(e) => fatal(&e.to_string()),
 	};
 	let _log_guard = init_logging(&paths);
-	let listener = match single_instance::start(&paths, &[]) {
+	let listener = match single_instance::start(&paths, &files) {
 		single_instance::Start::Forwarded => return,
 		single_instance::Start::First(listener) => listener,
 	};
@@ -76,7 +77,7 @@ fn run_window() {
 			};
 			let main = gpui_kit::open_window(options, cx, move |window, cx| {
 				theme::apply(&settings, window, cx);
-				cx.new(|cx| shell::Shell::new(paths, settings, request_rx, window, cx))
+				cx.new(|cx| shell::Shell::new(paths, settings, request_rx, files, window, cx))
 			})
 			.expect("open window");
 			cx.on_system_notification_response(move |_, cx| {

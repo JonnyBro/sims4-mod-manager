@@ -296,3 +296,27 @@ mods.tag_all_off:
 mods.tag_some_off:
   en: "off: %{n}"
   ru: "выключено: %{n}"
+install.cannot:
+  en: "%{name} is not an archive, a folder or a mod file."
+  ru: "%{name} не архив, не папка и не файл мода."
+cli.installed:
+  en: "%{name}: added %{added}, updated %{updated}, unchanged %{same}"
+  ru: "%{name}: добавлено %{added}, обновлено %{updated}, без изменений %{same}"
+mods.install:
+  en: "Install..."
+  ru: "Установить..."
+mods.menu_fix_depth:
+  en: "Move Up So the Game Loads It"
+  ru: "Поднять, чтобы игра загрузила"
+mods.menu_trash:
+  en: "Move to Trash"
+  ru: "Переместить в корзину"
+mods.cfg_missing:
+  en: "Resource.cfg is missing from the Mods folder. The game writes a new one at start, or you can restore it now."
+  ru: "В папке Mods нет Resource.cfg. Игра создаст его при запуске, или можно восстановить его сейчас."
+mods.cfg_changed:
+  en: "Resource.cfg was edited, so packages may load from other depths than usual. Restoring keeps the old file as Resource.cfg.bak."
+  ru: "Resource.cfg изменён, поэтому пакеты могут загружаться не с той глубины, что обычно. При восстановлении старый файл сохранится как Resource.cfg.bak."
+mods.cfg_restore:
+  en: "Restore"
+  ru: "Восстановить"

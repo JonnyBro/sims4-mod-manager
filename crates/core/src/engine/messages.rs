@@ -19,7 +19,26 @@ pub enum Command {
 		request: RequestId,
 		mods_dir: PathBuf,
 	},
-	/// Renames files under `mods_dir`; answered with [`Event::EnabledChanged`].
+	/// One task per source, one after another; then [`Event::FilesChanged`].
+	Install {
+		mods_dir: PathBuf,
+		sources: Vec<PathBuf>,
+	},
+	/// Moves files that sit too deep; answered with [`Event::FilesChanged`].
+	FixDepth {
+		mods_dir: PathBuf,
+		files: Vec<PathBuf>,
+	},
+	/// Files and folders relative to `mods_dir`; answered with [`Event::FilesChanged`].
+	Trash {
+		mods_dir: PathBuf,
+		paths: Vec<PathBuf>,
+	},
+	/// Answered with [`Event::FilesChanged`].
+	RestoreResourceCfg {
+		mods_dir: PathBuf,
+	},
+	/// Renames files under `mods_dir`; answered with [`Event::FilesChanged`].
 	SetEnabled {
 		mods_dir: PathBuf,
 		files: Vec<PathBuf>,
@@ -41,8 +60,8 @@ pub enum Event {
 		request: RequestId,
 		result: Result<Arc<ModList>, String>,
 	},
-	/// One message per file that could not be renamed.
-	EnabledChanged {
+	/// The Mods folder changed; one message per file that failed.
+	FilesChanged {
 		errors: Vec<String>,
 	},
 	TaskUpdated(TaskSnapshot),

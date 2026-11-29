@@ -149,9 +149,50 @@ pub fn kind_of<'a>(files: impl IntoIterator<Item = &'a ModFile>) -> ModKind {
 	ModKind::Package(kind)
 }
 
+/// The text the game writes to a new Mods folder.
+pub const DEFAULT_RESOURCE_CFG: &str = "Priority 500\r\nPackedFile *.package\r\nPackedFile */*.package\r\nPackedFile */*/*.package\r\nPackedFile */*/*/*.package\r\nPackedFile */*/*/*/*.package\r\nPackedFile */*/*/*/*/*.package\r\n";
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ResourceCfg {
+	#[default]
+	Default,
+	/// The game writes a new one at start.
+	Missing,
+	/// Someone edited it; packages may load from other depths.
+	Changed,
+}
+
+fn check_resource_cfg(mods_dir: &Path) -> ResourceCfg {
+	let Ok(text) = std::fs::read_to_string(mods_dir.join("Resource.cfg")) else {
+		return ResourceCfg::Missing;
+	};
+	let lines = |text: &str| -> Vec<String> {
+		text.lines()
+			.map(|l| l.split_whitespace().collect::<Vec<_>>().join(" "))
+			.filter(|l| !l.is_empty())
+			.map(|l| l.to_lowercase())
+			.collect()
+	};
+	if lines(&text) == lines(DEFAULT_RESOURCE_CFG) {
+		ResourceCfg::Default
+	} else {
+		ResourceCfg::Changed
+	}
+}
+
+/// Writes the default Resource.cfg; an edited one is kept as Resource.cfg.bak.
+pub fn restore_resource_cfg(mods_dir: &Path) -> std::io::Result<()> {
+	let path = mods_dir.join("Resource.cfg");
+	if path.exists() {
+		std::fs::copy(&path, mods_dir.join("Resource.cfg.bak"))?;
+	}
+	std::fs::write(&path, DEFAULT_RESOURCE_CFG)
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ModList {
 	pub mods: Vec<Mod>,
+	pub resource_cfg: ResourceCfg,
 	/// Files that are neither packages nor scripts: configs, logs, readmes.
 	pub other_files: usize,
 }
@@ -218,7 +259,11 @@ pub fn scan(mods_dir: &Path) -> std::io::Result<ModList> {
 		}
 	}));
 	mods.sort_by_cached_key(|m| (m.name.to_lowercase(), m.folder.clone()));
-	Ok(ModList { mods, other_files })
+	Ok(ModList {
+		mods,
+		other_files,
+		resource_cfg: check_resource_cfg(mods_dir),
+	})
 }
 
 /// Symlinked folders are followed, so a loop must end somewhere.
@@ -301,10 +346,7 @@ fn read_file(path: &Path, relative: PathBuf, meta: &std::fs::Metadata) -> ModFil
 pub fn set_enabled(mods_dir: &Path, files: &[PathBuf], enabled: bool) -> Vec<String> {
 	let mut errors = Vec::new();
 	for relative in files {
-		let inside = relative
-			.components()
-			.all(|c| matches!(c, Component::Normal(_)));
-		if !inside {
+		if !is_inside(relative) {
 			errors.push(t!("toggle.outside", path = relative.display()).into_owned());
 			continue;
 		}
@@ -328,6 +370,62 @@ pub fn set_enabled(mods_dir: &Path, files: &[PathBuf], enabled: bool) -> Vec<Str
 		}
 	}
 	errors
+}
+
+/// Moves files that sit too deep to a depth the game loads; returns one message per file that failed.
+pub fn fix_depth(mods_dir: &Path, files: &[PathBuf]) -> Vec<String> {
+	let mut errors = Vec::new();
+	for relative in files {
+		if !is_inside(relative) {
+			errors.push(t!("toggle.outside", path = relative.display()).into_owned());
+			continue;
+		}
+		let max = if is_script(&active_path(relative)) {
+			MAX_SCRIPT_DEPTH
+		} else {
+			MAX_PACKAGE_DEPTH
+		};
+		let target = crate::install::fit_depth(relative, max);
+		if target == *relative {
+			continue;
+		}
+		let (from, to) = (mods_dir.join(relative), mods_dir.join(&target));
+		if to.exists() {
+			errors.push(t!("toggle.exists", path = to.display()).into_owned());
+			continue;
+		}
+		let moved = to
+			.parent()
+			.map_or(Ok(()), std::fs::create_dir_all)
+			.and_then(|()| std::fs::rename(&from, &to));
+		if let Err(e) = moved {
+			errors.push(t!("toggle.failed", path = from.display(), error = e).into_owned());
+		}
+	}
+	errors
+}
+
+/// Sends files and folders to the desktop trash, so they can be brought back.
+pub fn trash(mods_dir: &Path, paths: &[PathBuf]) -> Vec<String> {
+	let mut errors = Vec::new();
+	for relative in paths {
+		if !is_inside(relative) {
+			errors.push(t!("toggle.outside", path = relative.display()).into_owned());
+			continue;
+		}
+		let path = mods_dir.join(relative);
+		if let Err(e) = ::trash::delete(&path) {
+			errors.push(t!("trash.failed", path = path.display(), error = e).into_owned());
+		}
+	}
+	errors
+}
+
+fn is_inside(relative: &Path) -> bool {
+	relative.components().next().is_some()
+		&& relative
+			.components()
+			.all(|c| matches!(c, Component::Normal(_)))
 }
 
 fn package_kind(keys: &[dbpf::ResourceKey]) -> PackageKind {
@@ -436,6 +534,26 @@ mod tests {
 			set_enabled(mods, &[PathBuf::from("../x.package")], false).len(),
 			1
 		);
+	}
+
+	#[test]
+	fn moves_files_up_and_checks_resource_cfg() {
+		let temp = tempfile::tempdir().unwrap();
+		let mods = temp.path();
+		write(&mods.join("WW/DLC/Pack/Kink/k.ts4script"), b"s");
+		let errors = fix_depth(mods, &[PathBuf::from("WW/DLC/Pack/Kink/k.ts4script")]);
+		assert!(errors.is_empty(), "{errors:?}");
+		assert!(mods.join("Kink/k.ts4script").exists());
+
+		assert_eq!(check_resource_cfg(mods), ResourceCfg::Missing);
+		write(
+			&mods.join("Resource.cfg"),
+			b"Priority 500\nPackedFile *.package\n",
+		);
+		assert_eq!(check_resource_cfg(mods), ResourceCfg::Changed);
+		restore_resource_cfg(mods).unwrap();
+		assert_eq!(check_resource_cfg(mods), ResourceCfg::Default);
+		assert!(mods.join("Resource.cfg.bak").exists());
 	}
 
 	#[test]

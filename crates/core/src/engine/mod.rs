@@ -185,7 +185,41 @@ async fn run(
 				let sink = context.sink.clone();
 				tokio::task::spawn_blocking(move || {
 					let errors = crate::mods::set_enabled(&mods_dir, &files, enabled);
-					sink.emit(Event::EnabledChanged { errors });
+					sink.emit(Event::FilesChanged { errors });
+				});
+			}
+			Command::Install { mods_dir, sources } => {
+				tokio::spawn(install(context.clone(), mods_dir, sources));
+			}
+			Command::FixDepth { mods_dir, files } => {
+				let sink = context.sink.clone();
+				tokio::task::spawn_blocking(move || {
+					let errors = crate::mods::fix_depth(&mods_dir, &files);
+					sink.emit(Event::FilesChanged { errors });
+				});
+			}
+			Command::Trash { mods_dir, paths } => {
+				let sink = context.sink.clone();
+				tokio::task::spawn_blocking(move || {
+					let errors = crate::mods::trash(&mods_dir, &paths);
+					sink.emit(Event::FilesChanged { errors });
+				});
+			}
+			Command::RestoreResourceCfg { mods_dir } => {
+				let sink = context.sink.clone();
+				tokio::task::spawn_blocking(move || {
+					let errors = match crate::mods::restore_resource_cfg(&mods_dir) {
+						Ok(()) => Vec::new(),
+						Err(e) => vec![
+							t!(
+								"err.io",
+								path = mods_dir.join("Resource.cfg").display(),
+								source = e
+							)
+							.into_owned(),
+						],
+					};
+					sink.emit(Event::FilesChanged { errors });
 				});
 			}
 			Command::Cancel(id) => context.tasks.cancel(id),
@@ -199,6 +233,58 @@ async fn run(
 	}
 	context.tasks.cancel_all();
 	tracing::info!("engine stopped");
+}
+
+/// Sources go one at a time, so two archives never write the same file at once.
+async fn install(context: Context, mods_dir: PathBuf, sources: Vec<PathBuf>) {
+	for source in sources {
+		let name = source
+			.file_name()
+			.map(|n| n.to_string_lossy().into_owned())
+			.unwrap_or_default();
+		let task = Arc::new(context.tasks.start(
+			TaskKind::Install,
+			t!("task.install", name = name).into_owned(),
+		));
+		let work_dir = match context.scratch_dir(&format!("install-{}", task.id())) {
+			Ok(dir) => dir,
+			Err(e) => {
+				task.fail(e);
+				continue;
+			}
+		};
+		let mods_dir = mods_dir.clone();
+		let job = {
+			let task = task.clone();
+			let work_dir = work_dir.clone();
+			tokio::task::spawn_blocking(move || {
+				let mut log = |line: String| task.line(line);
+				crate::install::install(&mods_dir, &source, &work_dir, &mut log, &|| {
+					task.is_cancelled()
+				})
+			})
+		};
+		let result = job.await;
+		let _ = std::fs::remove_dir_all(&work_dir);
+		match result {
+			Ok(Ok(report)) => {
+				task.line(t!(
+					"task.installed",
+					added = report.installed.len(),
+					updated = report.replaced.len(),
+					same = report.unchanged,
+					skipped = report.skipped
+				));
+				task.finish(TaskState::Succeeded);
+			}
+			Ok(Err(crate::install::Error::Cancelled)) => task.finish(TaskState::Cancelled),
+			Ok(Err(e)) => task.fail(e),
+			Err(e) => task.fail(e),
+		}
+	}
+	context
+		.sink
+		.emit(Event::FilesChanged { errors: Vec::new() });
 }
 
 async fn save_settings(context: &mut Context, settings: Settings) {

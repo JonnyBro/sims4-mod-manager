@@ -10,6 +10,7 @@ use gpui_kit::component::{ActiveTheme, Icon, Sizable, h_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use rust_i18n::t;
+use s4mm_core::mods::Problem;
 use s4mm_core::tree::{Node, NodeId, Tree};
 
 use super::columns::{Remembered, SavedWidths};
@@ -469,6 +470,26 @@ impl TableDelegate for ModsTable {
 					.on_click(toggle(true)),
 			);
 		}
+		let too_deep: Vec<PathBuf> = self
+			.tree
+			.files_under(id)
+			.into_iter()
+			.filter(|f| matches!(f.problem, Some(Problem::TooDeep { .. })))
+			.map(|f| f.path.clone())
+			.collect();
+		if !too_deep.is_empty() {
+			let model = self.model.clone();
+			menu = menu.item(
+				PopupMenuItem::new(t!("mods.menu_fix_depth"))
+					.icon(Icon::new(IconName::ArrowUp))
+					.on_click(move |_, _, cx| {
+						if let Some(model) = &model {
+							let files = too_deep.clone();
+							let _ = model.update(cx, |m, _| m.fix_depth(files));
+						}
+					}),
+			);
+		}
 		if node.files > 0 {
 			menu = menu.separator();
 		}
@@ -505,7 +526,18 @@ impl TableDelegate for ModsTable {
 					cx.write_to_clipboard(ClipboardItem::new_string(name.clone()));
 				}),
 			);
-		menu
+		let model = self.model.clone();
+		let relative = node.path.clone();
+		menu.separator().item(
+			PopupMenuItem::new(t!("mods.menu_trash"))
+				.icon(Icon::new(IconName::Trash))
+				.on_click(move |_, _, cx| {
+					if let Some(model) = &model {
+						let paths = vec![relative.clone()];
+						let _ = model.update(cx, |m, _| m.trash(paths));
+					}
+				}),
+		)
 	}
 
 	fn cell_text(&self, row_ix: usize, col_ix: usize, _: &App) -> String {
@@ -555,6 +587,7 @@ mod tests {
 				],
 			}],
 			other_files: 0,
+			resource_cfg: Default::default(),
 		};
 		let mut table = ModsTable::default();
 		table.set_tree(Arc::new(Tree::build(&list)), PathBuf::from("/Mods"));

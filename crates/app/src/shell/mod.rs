@@ -93,6 +93,8 @@ pub struct Shell {
 	unseen: Vec<TaskSnapshot>,
 	unseen_long: bool,
 	update: Update,
+	/// Files from the command line, installed once the game is found.
+	pending_install: Vec<PathBuf>,
 	_tasks: Vec<Task<()>>,
 	_subscriptions: Vec<Subscription>,
 }
@@ -102,6 +104,7 @@ impl Shell {
 		paths: AppPaths,
 		settings: Settings,
 		requests: smol::channel::Receiver<Vec<PathBuf>>,
+		files: Vec<PathBuf>,
 		window: &mut Window,
 		cx: &mut Context<Self>,
 	) -> Self {
@@ -136,10 +139,12 @@ impl Shell {
 			})
 		};
 
-		// For now a second start only raises this window; later it will hand over files to install.
 		let forwarded = cx.spawn_in(window, async move |this, cx| {
-			while requests.recv().await.is_ok() {
-				let alive = this.update_in(cx, |_, window, _| window.activate_window());
+			while let Ok(files) = requests.recv().await {
+				let alive = this.update_in(cx, |this, window, cx| {
+					window.activate_window();
+					this.install(files, window, cx);
+				});
 				if alive.is_err() {
 					break;
 				}
@@ -195,7 +200,7 @@ impl Shell {
 		];
 
 		let page = Page::from_key(&model.read(cx).ui.page).unwrap_or(Page::Mods);
-		let shell = Self {
+		let mut shell = Self {
 			mods: cx.new(|cx| ModsView::new(model.clone(), window, cx)),
 			settings: cx.new(|cx| SettingsView::new(model.clone(), cx)),
 			tasks: cx.new(|cx| TasksPanel::new(model.clone(), cx)),
@@ -204,9 +209,12 @@ impl Shell {
 			unseen: Vec::new(),
 			unseen_long: false,
 			update: Update::None,
+			pending_install: Vec::new(),
 			_tasks: vec![pump, forwarded],
 			_subscriptions: subscriptions,
 		};
+		// The game is not found yet, so these wait until it is.
+		shell.pending_install = files;
 		if !shell.model.read(cx).settings.skip_update_check {
 			shell.model.read(cx).send(Command::CheckUpdate);
 		}
@@ -223,7 +231,11 @@ impl Shell {
 			Event::SettingsSaveFailed(error) => {
 				window.push_notification(Notification::error(error.clone()), cx);
 			}
-			Event::EnabledChanged { errors } => {
+			Event::GamesLoaded(_) => {
+				let files = std::mem::take(&mut self.pending_install);
+				self.install(files, window, cx);
+			}
+			Event::FilesChanged { errors } => {
 				for error in errors {
 					window.push_notification(Notification::error(error.clone()), cx);
 				}
@@ -355,6 +367,30 @@ impl Shell {
 				.label(t!("update.restart").into_owned())
 				.on_click(cx.listener(|this, _, window, cx| this.restart(window, cx))),
 		})
+	}
+
+	/// Installs what it can and says what it can't; nothing to do for an empty list.
+	pub fn install(&mut self, paths: Vec<PathBuf>, window: &mut Window, cx: &mut Context<Self>) {
+		if paths.is_empty() {
+			return;
+		}
+		let (usable, unusable): (Vec<_>, Vec<_>) = paths
+			.into_iter()
+			.map(|p| std::path::absolute(&p).unwrap_or(p))
+			.partition(|p| s4mm_core::install::can_install(p));
+		for path in unusable {
+			let text = t!("install.cannot", name = crate::widgets::file_name(&path));
+			window.push_notification(Notification::warning(text.into_owned()), cx);
+		}
+		if usable.is_empty() {
+			return;
+		}
+		let has_game = self.model.update(cx, |m, _| m.install(usable));
+		if has_game {
+			self.set_page(Page::Mods, cx);
+		} else {
+			window.push_notification(Notification::error(t!("mods.no_game").into_owned()), cx);
+		}
 	}
 
 	fn set_page(&mut self, page: Page, cx: &mut Context<Self>) {
@@ -503,11 +539,19 @@ impl Render for Shell {
 			Page::Mods => self.mods.clone().into_any_element(),
 			Page::Settings => self.settings.clone().into_any_element(),
 		};
+		let drop_tint = cx.theme().primary.opacity(0.08);
+		let drop_border = cx.theme().primary;
 		v_flex()
 			.id("shell")
 			.size_full()
 			.bg(cx.theme().background)
 			.text_color(cx.theme().foreground)
+			.drag_over::<ExternalPaths>(move |style, _, _, _| {
+				style.bg(drop_tint).border_2().border_color(drop_border)
+			})
+			.on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| {
+				this.install(paths.paths().to_vec(), window, cx);
+			}))
 			.child(
 				h_flex()
 					.flex_1()

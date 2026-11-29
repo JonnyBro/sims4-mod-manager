@@ -157,6 +157,46 @@ impl Model {
 		}
 	}
 
+	/// Installs into the current game; `false` when there is no game to install into.
+	pub fn install(&mut self, sources: Vec<PathBuf>) -> bool {
+		let Some(game) = &self.game else {
+			return false;
+		};
+		if !sources.is_empty() {
+			self.send(Command::Install {
+				mods_dir: game.mods_dir(),
+				sources,
+			});
+		}
+		true
+	}
+
+	pub fn fix_depth(&mut self, files: Vec<PathBuf>) {
+		if let Some(game) = &self.game {
+			self.send(Command::FixDepth {
+				mods_dir: game.mods_dir(),
+				files,
+			});
+		}
+	}
+
+	pub fn trash(&mut self, paths: Vec<PathBuf>) {
+		if let Some(game) = &self.game {
+			self.send(Command::Trash {
+				mods_dir: game.mods_dir(),
+				paths,
+			});
+		}
+	}
+
+	pub fn restore_resource_cfg(&mut self) {
+		if let Some(game) = &self.game {
+			self.send(Command::RestoreResourceCfg {
+				mods_dir: game.mods_dir(),
+			});
+		}
+	}
+
 	/// Saves the change, then looks for the game again with it.
 	pub fn update_game_settings(
 		&mut self,
@@ -209,8 +249,9 @@ impl Model {
 					.map(|g| g.user_dir.clone())
 					.or_else(|| self.settings.current_game.clone());
 				let game = games.current(saved.as_deref());
-				self.games = games;
+				self.games = games.clone();
 				self.set_game(game, cx);
+				cx.emit(EngineEvent(Event::GamesLoaded(games)));
 			}
 			Event::ModsScanned { request, result } => {
 				if self.scan_request == Some(request) {
@@ -223,8 +264,8 @@ impl Model {
 					cx.notify();
 				}
 			}
-			Event::EnabledChanged { errors } => {
-				cx.emit(EngineEvent(Event::EnabledChanged { errors }));
+			Event::FilesChanged { errors } => {
+				cx.emit(EngineEvent(Event::FilesChanged { errors }));
 				self.rescan(cx);
 			}
 			Event::TaskUpdated(snapshot) => {

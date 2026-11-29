@@ -8,6 +8,7 @@ use gpui_kit::{AssetSource, Result, SharedString};
 icon_assets!(
 	ExtraIcons,
 	[
+		ArrowUp,
 		ChevronRight,
 		Download,
 		Eye,
@@ -18,7 +19,9 @@ icon_assets!(
 		Image,
 		ListTodo,
 		Package,
-		RefreshCw
+		Plus,
+		RefreshCw,
+		Trash
 	]
 );
 

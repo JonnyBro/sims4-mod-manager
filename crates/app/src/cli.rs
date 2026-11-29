@@ -16,6 +16,8 @@ use s4mm_core::{AppPaths, Games, Settings};
 	about = "Install and manage The Sims 4 mods"
 )]
 pub struct Cli {
+	/// Archives, folders or mod files to install in the open window.
+	pub files: Vec<PathBuf>,
 	#[command(subcommand)]
 	pub command: Option<Command>,
 }
@@ -32,6 +34,11 @@ pub enum Command {
 		#[arg(long)]
 		problems: bool,
 	},
+	/// Installs archives, folders or mod files into the current game.
+	Install {
+		#[arg(required = true)]
+		sources: Vec<PathBuf>,
+	},
 }
 
 pub fn run(command: Command) -> ExitCode {
@@ -42,6 +49,48 @@ pub fn run(command: Command) -> ExitCode {
 	match command {
 		Command::Games => games(&settings),
 		Command::List { folder, problems } => list(&settings, folder, problems),
+		Command::Install { sources } => install(&settings, &sources),
+	}
+}
+
+fn install(settings: &Settings, sources: &[PathBuf]) -> ExitCode {
+	let Some(game) = Games::scan(settings).current(settings.current_game.as_deref()) else {
+		eprintln!("{}", t!("cli.no_games"));
+		return ExitCode::FAILURE;
+	};
+	let mut failed = false;
+	for source in sources {
+		let work = match tempfile::tempdir() {
+			Ok(work) => work,
+			Err(e) => {
+				eprintln!("{e}");
+				return ExitCode::FAILURE;
+			}
+		};
+		let mut log = |line: String| println!("  {line}");
+		match s4mm_core::install::install(&game.mods_dir(), source, work.path(), &mut log, &|| {
+			false
+		}) {
+			Ok(report) => println!(
+				"{}",
+				t!(
+					"cli.installed",
+					name = source.display(),
+					added = report.installed.len(),
+					updated = report.replaced.len(),
+					same = report.unchanged
+				)
+			),
+			Err(e) => {
+				failed = true;
+				eprintln!("{}: {e}", source.display());
+			}
+		}
+	}
+	if failed {
+		ExitCode::FAILURE
+	} else {
+		ExitCode::SUCCESS
 	}
 }
 

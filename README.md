@@ -2,7 +2,12 @@
 
 Native Linux mod manager for The Sims 4. Works with the game under Proton.
 
-> Written in Rust with [gpui](https://www.gpui.rs/). Early work: the window and settings are in place, mod management comes next.
+> Written in Rust with [gpui](https://www.gpui.rs/). Early work.
+
+- Finds the game in Steam libraries (Proton) and in Lutris, Heroic and Bottles prefixes, or in a folder you add.
+- Shows the Mods folder as a tree and marks files the game will not load: too deep, or not readable.
+- Installs from .zip, .7z and .rar archives (archives inside them too), folders and single files: drop them on the window or use Install.
+- Turns mods off and on by adding or removing `.disabled`, moves files that sit too deep, sends files to the trash and restores Resource.cfg.
 
 ## Installing
 
@@ -22,3 +27,10 @@ cargo build --release
 ```bash
 cargo test
 ```
+
+## Command line
+
+- `sims4-mod-manager games`: found game folders, the current one first.
+- `sims4-mod-manager list [folder] [--problems]`: mods of the current game, or of the folder given.
+- `sims4-mod-manager install <files...>`: installs into the current game.
+- `sims4-mod-manager <files...>`: opens the window and installs the files there.

@@ -68,3 +68,30 @@ toggle.exists:
 toggle.failed:
   en: "Could not rename %{path}: %{error}"
   ru: "Не удалось переименовать %{path}: %{error}"
+install.archive:
+  en: "Could not unpack %{path}: %{error}"
+  ru: "Не удалось распаковать %{path}: %{error}"
+install.unsupported:
+  en: "%{path} is not an archive, a folder or a mod file."
+  ru: "%{path} не архив, не папка и не файл мода."
+install.nothing:
+  en: "%{path} has no .package or .ts4script files."
+  ru: "В %{path} нет файлов .package и .ts4script."
+install.unpacking:
+  en: "Unpacking %{name}"
+  ru: "Распаковка %{name}"
+install.added:
+  en: "Added %{path}"
+  ru: "Добавлен %{path}"
+install.replaced:
+  en: "Updated %{path}"
+  ru: "Обновлён %{path}"
+trash.failed:
+  en: "Could not move %{path} to the trash: %{error}"
+  ru: "Не удалось переместить %{path} в корзину: %{error}"
+task.install:
+  en: "Installing %{name}"
+  ru: "Установка %{name}"
+task.installed:
+  en: "Added: %{added}, updated: %{updated}, unchanged: %{same}, skipped (not mods): %{skipped}."
+  ru: "Добавлено: %{added}, обновлено: %{updated}, без изменений: %{same}, пропущено (не моды): %{skipped}."

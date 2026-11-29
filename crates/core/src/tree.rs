@@ -223,6 +223,7 @@ mod tests {
 				],
 			}],
 			other_files: 0,
+			resource_cfg: Default::default(),
 		};
 		let tree = Tree::build(&list);
 		let root = tree.root();

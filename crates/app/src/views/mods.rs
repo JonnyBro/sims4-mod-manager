@@ -10,7 +10,7 @@ use gpui_kit::component::{
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use rust_i18n::t;
-use s4mm_core::mods::ModList;
+use s4mm_core::mods::{ModList, ResourceCfg};
 use s4mm_core::tree::Tree;
 
 use super::columns::new_table;
@@ -159,6 +159,19 @@ impl ModsView {
 			)
 			.child(div().flex_1())
 			.child(
+				Button::new("mods-install")
+					.icon(Icon::new(IconName::Plus))
+					.label(t!("mods.install"))
+					.small()
+					.primary()
+					.disabled(!has_game)
+					.on_click(cx.listener(|_, _, window, cx| {
+						widgets::pick_files(window, cx, |this: &mut Self, files, _, cx| {
+							this.model.update(cx, |m, _| m.install(files));
+						});
+					})),
+			)
+			.child(
 				Button::new("mods-expand")
 					.icon(Icon::new(IconName::ChevronDown))
 					.tooltip(t!("mods.expand_all"))
@@ -245,6 +258,40 @@ impl ModsView {
 		)
 	}
 
+	fn resource_cfg_banner(
+		&self,
+		state: ResourceCfg,
+		cx: &mut Context<Self>,
+	) -> Option<AnyElement> {
+		let text = match state {
+			ResourceCfg::Default => return None,
+			ResourceCfg::Missing => t!("mods.cfg_missing"),
+			ResourceCfg::Changed => t!("mods.cfg_changed"),
+		};
+		let theme = cx.theme().clone();
+		Some(
+			h_flex()
+				.gap_3()
+				.px_3()
+				.py_2()
+				.rounded(theme.radius)
+				.border_1()
+				.border_color(theme.warning.opacity(0.5))
+				.bg(theme.warning.opacity(0.08))
+				.child(div().flex_1().text_sm().child(text.into_owned()))
+				.child(
+					Button::new("restore-cfg")
+						.label(t!("mods.cfg_restore"))
+						.small()
+						.outline()
+						.on_click(cx.listener(|this, _, _, cx| {
+							this.model.update(cx, |m, _| m.restore_resource_cfg());
+						})),
+				)
+				.into_any_element(),
+		)
+	}
+
 	fn body(&self, cx: &mut Context<Self>) -> AnyElement {
 		let model = self.model.read(cx);
 		if model.game.is_none() {
@@ -269,9 +316,11 @@ impl ModsView {
 					problems = list.problems()
 				)
 				.into_owned();
+				let banner = self.resource_cfg_banner(list.resource_cfg, cx);
 				v_flex()
 					.size_full()
 					.gap_2()
+					.children(banner)
 					.child(hint(summary, cx))
 					.child(
 						div().flex_1().min_h_0().child(
