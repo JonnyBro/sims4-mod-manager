@@ -16,6 +16,7 @@ icon_assets!(
 		FileCode,
 		Folder,
 		FolderOpen,
+		Gamepad2,
 		Image,
 		Layers,
 		ListTodo,
@@ -48,6 +49,7 @@ impl AssetSource for AppAssets {
 #[derive(Clone, Copy)]
 pub enum AppIcon {
 	Mods,
+	Game,
 	Download,
 	Tasks,
 	Settings,
@@ -57,6 +59,7 @@ impl AppIcon {
 	fn name(self) -> IconName {
 		match self {
 			Self::Mods => IconName::Package,
+			Self::Game => IconName::Gamepad2,
 			Self::Download => IconName::Download,
 			Self::Tasks => IconName::ListTodo,
 			Self::Settings => IconName::Settings,

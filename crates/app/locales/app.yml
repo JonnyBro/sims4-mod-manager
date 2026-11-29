@@ -359,3 +359,117 @@ profile.delete:
 cli.profile_off:
   en: "turned off: %{n}"
   ru: "выключено: %{n}"
+page.game:
+  en: "Game"
+  ru: "Игра"
+game.version:
+  en: "Version %{version}"
+  ru: "Версия %{version}"
+game.reading:
+  en: "Reading the game's files..."
+  ru: "Чтение файлов игры..."
+game.updated:
+  en: "The game updated from %{from} to %{to}."
+  ru: "Игра обновилась с %{from} до %{to}."
+game.updated_hint:
+  en: "Script mods often break after an update until their authors release new versions. Turn them off, then turn them back on one by one as updates come out."
+  ru: "После обновления скриптовые моды часто ломаются, пока авторы не выпустят новые версии. Выключите их и включайте обратно по одному, когда выйдут обновления."
+game.updated_ok:
+  en: "Got It"
+  ru: "Понятно"
+game.settings:
+  en: "Game settings"
+  ru: "Настройки игры"
+game.on:
+  en: "On"
+  ru: "Включены"
+game.off:
+  en: "Off"
+  ru: "Выключены"
+game.unknown:
+  en: "Not set yet"
+  ru: "Ещё не заданы"
+game.custom_content:
+  en: "Custom content:"
+  ru: "Пользовательский контент:"
+game.script_mods:
+  en: "Script mods:"
+  ru: "Скриптовые моды:"
+game.turn_on:
+  en: "Turn On"
+  ru: "Включить"
+game.turn_off:
+  en: "Turn Off"
+  ru: "Выключить"
+game.switches_hint:
+  en: "These are the switches from the game's settings, kept in Options.ini. The game turns them off by itself after an update."
+  ru: "Это переключатели из настроек игры, они хранятся в Options.ini. После обновления игра сама их выключает."
+game.running:
+  en: "The game is running. Close it before changing these: it writes Options.ini again on exit."
+  ru: "Игра запущена. Закройте её, прежде чем менять настройки: при выходе она снова записывает Options.ini."
+game.patch:
+  en: "After an update"
+  ru: "После обновления"
+game.scripts_off:
+  en: "Turn Off Script Mods (%{n})"
+  ru: "Выключить скриптовые моды (%{n})"
+game.scripts_on:
+  en: "Turn On Script Mods (%{n})"
+  ru: "Включить скриптовые моды (%{n})"
+game.patch_hint:
+  en: "Packages rarely break the game; scripts do. Turn the scripts off, start the game, then turn them on in small groups to find the broken one."
+  ru: "Пакеты редко ломают игру, скрипты ломают часто. Выключите скрипты, запустите игру и включайте их небольшими группами, чтобы найти сломанный."
+game.cache:
+  en: "Cache"
+  ru: "Кэш"
+game.cache_total:
+  en: "Cache size: %{size}"
+  ru: "Размер кэша: %{size}"
+game.cache_empty:
+  en: "The cache is empty."
+  ru: "Кэш пуст."
+game.cache_hint:
+  en: "Old thumbnails and broken CAS items often come from the cache. The game builds it again at start."
+  ru: "Старые миниатюры и сломанные вещи в редакторе персонажа часто идут из кэша. Игра соберёт его заново при запуске."
+game.clear:
+  en: "Clear Cache"
+  ru: "Очистить кэш"
+game.clear_title:
+  en: "Clear the cache?"
+  ru: "Очистить кэш?"
+game.clear_text:
+  en: "The cache files are deleted for good, not moved to the trash. Saves and mods stay as they are."
+  ru: "Файлы кэша удаляются насовсем, не в корзину. Сохранения и моды не затрагиваются."
+game.reports:
+  en: "Last errors"
+  ru: "Последние ошибки"
+game.reports_hint:
+  en: "The game writes these when something fails. Files of a mod named in the error are shown so you can turn it off."
+  ru: "Игра пишет эти отчёты, когда что-то ломается. Если в ошибке есть мод, его файлы показаны здесь, чтобы его можно было выключить."
+game.no_reports:
+  en: "The game has not written any error reports."
+  ru: "Отчётов об ошибках игра не писала."
+game.report_script:
+  en: "Script error"
+  ru: "Ошибка скрипта"
+game.report_ui:
+  en: "Interface error"
+  ru: "Ошибка интерфейса"
+game.report_old:
+  en: "from version %{version}"
+  ru: "из версии %{version}"
+game.report_modules:
+  en: "Mod modules in the error: %{modules}"
+  ru: "Модули модов в ошибке: %{modules}"
+game.copy:
+  en: "Copy"
+  ru: "Копировать"
+mods.game_mods_off:
+  en: "Custom content is off in the game's settings, so the game loads none of these mods. It does this by itself after an update."
+  ru: "В настройках игры выключен пользовательский контент, поэтому ни один из этих модов не загрузится. Игра делает это сама после обновления."
+mods.game_scripts_off:
+  en: "Script mods are off in the game's settings, so no .ts4script file loads."
+  ru: "В настройках игры выключены скриптовые моды, поэтому ни один .ts4script не загрузится."
+mods.game_mods_on:
+  en: "Turn Mods On in the Game"
+  ru: "Включить моды в игре"

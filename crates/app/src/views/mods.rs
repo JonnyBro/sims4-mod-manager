@@ -340,22 +340,6 @@ impl ModsView {
 					})),
 			)
 			.child(
-				Button::new("mods-expand")
-					.icon(Icon::new(IconName::ChevronDown))
-					.tooltip(t!("mods.expand_all"))
-					.small()
-					.ghost()
-					.on_click(cx.listener(|this, _, _, cx| this.expand_all(true, cx))),
-			)
-			.child(
-				Button::new("mods-collapse")
-					.icon(Icon::new(IconName::ChevronUp))
-					.tooltip(t!("mods.collapse_all"))
-					.small()
-					.ghost()
-					.on_click(cx.listener(|this, _, _, cx| this.expand_all(false, cx))),
-			)
-			.child(
 				Button::new("mods-refresh")
 					.icon(Icon::new(IconName::RefreshCw))
 					.label(t!("mods.refresh"))
@@ -426,6 +410,46 @@ impl ModsView {
 		)
 	}
 
+	/// The game's own switch for custom content, which it turns off after updates.
+	fn mods_off_banner(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+		let state = self.model.read(cx).game_state.clone()?;
+		let options = &state.options;
+		if options.mods_enabled != Some(false) && options.scripts_enabled != Some(false) {
+			return None;
+		}
+		let text = if options.mods_enabled == Some(false) {
+			t!("mods.game_mods_off")
+		} else {
+			t!("mods.game_scripts_off")
+		};
+		let theme = cx.theme().clone();
+		Some(
+			h_flex()
+				.gap_3()
+				.px_3()
+				.py_2()
+				.rounded(theme.radius)
+				.border_1()
+				.border_color(theme.danger.opacity(0.5))
+				.bg(theme.danger.opacity(0.08))
+				.child(div().flex_1().min_w_0().text_sm().child(text.into_owned()))
+				.child(
+					Button::new("game-mods-on")
+						.flex_shrink_0()
+						.label(t!("mods.game_mods_on"))
+						.small()
+						.primary()
+						.disabled(state.running)
+						.on_click(cx.listener(|this, _, _, cx| {
+							this.model.update(cx, |m, _| {
+								m.game_action(s4mm_core::maintenance::Action::SetMods(true));
+							});
+						})),
+				)
+				.into_any_element(),
+		)
+	}
+
 	fn resource_cfg_banner(
 		&self,
 		state: ResourceCfg,
@@ -446,9 +470,10 @@ impl ModsView {
 				.border_1()
 				.border_color(theme.warning.opacity(0.5))
 				.bg(theme.warning.opacity(0.08))
-				.child(div().flex_1().text_sm().child(text.into_owned()))
+				.child(div().flex_1().min_w_0().text_sm().child(text.into_owned()))
 				.child(
 					Button::new("restore-cfg")
+						.flex_shrink_0()
 						.label(t!("mods.cfg_restore"))
 						.small()
 						.outline()
@@ -485,11 +510,35 @@ impl ModsView {
 				)
 				.into_owned();
 				let banner = self.resource_cfg_banner(list.resource_cfg, cx);
+				let mods_off = self.mods_off_banner(cx);
 				v_flex()
 					.size_full()
 					.gap_2()
+					.children(mods_off)
 					.children(banner)
-					.child(hint(summary, cx))
+					.child(
+						h_flex()
+							.gap_1()
+							.child(div().flex_1().child(hint(summary, cx)))
+							.child(
+								Button::new("mods-expand")
+									.label(t!("mods.expand_all"))
+									.xsmall()
+									.ghost()
+									.on_click(
+										cx.listener(|this, _, _, cx| this.expand_all(true, cx)),
+									),
+							)
+							.child(
+								Button::new("mods-collapse")
+									.label(t!("mods.collapse_all"))
+									.xsmall()
+									.ghost()
+									.on_click(
+										cx.listener(|this, _, _, cx| this.expand_all(false, cx)),
+									),
+							),
+					)
 					.child(
 						div().flex_1().min_h_0().child(
 							DataTable::new(&self.table)

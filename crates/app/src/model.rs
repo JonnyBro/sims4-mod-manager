@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use gpui_kit::*;
 use s4mm_core::engine::{RequestId, TaskId, TaskSnapshot, TaskState};
+use s4mm_core::maintenance::{Action as GameAction, GameState};
 use s4mm_core::mods::ModList;
 use s4mm_core::profiles::{Action, GameProfiles};
 use s4mm_core::{AppPaths, Command, Engine, Event, Game, Games, Settings};
@@ -82,6 +83,9 @@ pub struct Model {
 	pub game: Option<Game>,
 	pub mods: Mods,
 	pub profiles: Option<Arc<GameProfiles>>,
+	pub game_state: Option<Arc<GameState>>,
+	/// The version the game had before an update noticed at start; cleared once seen.
+	pub updated_from: Option<String>,
 	scan_request: Option<RequestId>,
 	/// A scan is running; the last list stays on screen meanwhile.
 	pub scanning: bool,
@@ -105,6 +109,8 @@ impl Model {
 			game: None,
 			mods: Mods::None,
 			profiles: None,
+			game_state: None,
+			updated_from: None,
 			scan_request: None,
 			scanning: false,
 			next_request: 0,
@@ -124,10 +130,14 @@ impl Model {
 		if changed {
 			self.mods = Mods::None;
 			self.profiles = None;
+			self.game_state = None;
+			self.updated_from = None;
 		}
 		self.game = game;
 		if changed {
 			self.profile(Action::Load);
+			self.game_action(GameAction::Read);
+			self.check_version(cx);
 		}
 		if self.settings.current_game != dir {
 			self.update_settings(|s| s.current_game = dir, cx);
@@ -177,6 +187,51 @@ impl Model {
 			});
 		}
 		true
+	}
+
+	/// Remembers the version on first sight; a different one later means the game updated.
+	fn check_version(&mut self, cx: &mut Context<Self>) {
+		let Some(game) = &self.game else {
+			return;
+		};
+		let Some(version) = game.version.clone() else {
+			return;
+		};
+		let key = game.user_dir.display().to_string();
+		match self.settings.seen_versions.get(&key) {
+			Some(seen) if *seen == version => {}
+			Some(seen) => self.updated_from = Some(seen.clone()),
+			None => self.update_settings(
+				|s| {
+					s.seen_versions.insert(key, version);
+				},
+				cx,
+			),
+		}
+	}
+
+	pub fn acknowledge_update(&mut self, cx: &mut Context<Self>) {
+		self.updated_from = None;
+		if let Some(game) = &self.game
+			&& let Some(version) = game.version.clone()
+		{
+			let key = game.user_dir.display().to_string();
+			self.update_settings(
+				|s| {
+					s.seen_versions.insert(key, version);
+				},
+				cx,
+			);
+		}
+	}
+
+	pub fn game_action(&mut self, action: GameAction) {
+		if let Some(game) = &self.game {
+			self.send(Command::Game {
+				user_dir: game.user_dir.clone(),
+				action,
+			});
+		}
 	}
 
 	pub fn profile(&mut self, action: Action) {
@@ -278,6 +333,23 @@ impl Model {
 						Ok(list) => Mods::Ready(list),
 						Err(error) => Mods::Failed(error),
 					};
+					cx.notify();
+				}
+			}
+			Event::GameState {
+				user_dir,
+				state,
+				error,
+			} => {
+				if self.game.as_ref().map(|g| &g.user_dir) == Some(&user_dir) {
+					self.game_state = Some(state.clone());
+					if error.is_some() {
+						cx.emit(EngineEvent(Event::GameState {
+							user_dir,
+							state,
+							error,
+						}));
+					}
 					cx.notify();
 				}
 			}

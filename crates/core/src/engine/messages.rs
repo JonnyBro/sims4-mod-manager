@@ -38,6 +38,11 @@ pub enum Command {
 	RestoreResourceCfg {
 		mods_dir: PathBuf,
 	},
+	/// Answered with [`Event::GameState`].
+	Game {
+		user_dir: PathBuf,
+		action: crate::maintenance::Action,
+	},
 	/// Answered with [`Event::Profiles`], and [`Event::FilesChanged`] when files were renamed.
 	Profile {
 		user_dir: PathBuf,
@@ -64,6 +69,12 @@ pub enum Event {
 	ModsScanned {
 		request: RequestId,
 		result: Result<Arc<ModList>, String>,
+	},
+	GameState {
+		user_dir: PathBuf,
+		state: Arc<crate::maintenance::GameState>,
+		/// Set when the action failed; the state is read anyway.
+		error: Option<String>,
 	},
 	Profiles {
 		user_dir: PathBuf,

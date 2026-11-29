@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
@@ -51,6 +52,9 @@ pub struct Settings {
 	/// User folders added by hand, for installs the scan does not find.
 	#[serde(skip_serializing_if = "Vec::is_empty")]
 	pub custom_game_dirs: Vec<PathBuf>,
+	/// The game version last seen per user folder, to notice an update.
+	#[serde(skip_serializing_if = "BTreeMap::is_empty")]
+	pub seen_versions: BTreeMap<String, String>,
 	/// Don't ask GitHub for a newer release at start.
 	#[serde(skip_serializing_if = "std::ops::Not::not")]
 	pub skip_update_check: bool,

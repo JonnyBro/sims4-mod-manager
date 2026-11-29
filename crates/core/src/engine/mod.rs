@@ -222,6 +222,17 @@ async fn run(
 					sink.emit(Event::FilesChanged { errors });
 				});
 			}
+			Command::Game { user_dir, action } => {
+				let sink = context.sink.clone();
+				tokio::task::spawn_blocking(move || {
+					let (state, error) = crate::maintenance::run(&user_dir, action);
+					sink.emit(Event::GameState {
+						user_dir,
+						state: Arc::new(state),
+						error,
+					});
+				});
+			}
 			Command::Profile { user_dir, action } => {
 				let sink = context.sink.clone();
 				let paths = context.paths.clone();

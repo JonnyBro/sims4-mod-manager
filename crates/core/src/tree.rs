@@ -188,7 +188,10 @@ mod tests {
 			path: PathBuf::from(path),
 			enabled: true,
 			kind: Some(if script {
-				FileKind::Script { modules: 1 }
+				FileKind::Script {
+					modules: 1,
+					roots: Vec::new(),
+				}
 			} else {
 				FileKind::Package {
 					kind: PackageKind::Cas,

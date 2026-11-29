@@ -28,7 +28,7 @@ pub enum PackageKind {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FileKind {
 	Package { kind: PackageKind, resources: usize },
-	Script { modules: usize },
+	Script { modules: usize, roots: Vec<String> },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -309,7 +309,10 @@ fn read_file(path: &Path, relative: PathBuf, meta: &std::fs::Metadata) -> ModFil
 	let script = is_script(&active_path(path));
 	let read = if script {
 		script::read_contents(path)
-			.map(|c| FileKind::Script { modules: c.modules })
+			.map(|c| FileKind::Script {
+				modules: c.modules,
+				roots: c.roots,
+			})
 			.map_err(|e| e.to_string())
 	} else {
 		dbpf::read_index(path)

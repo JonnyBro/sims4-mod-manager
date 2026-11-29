@@ -27,7 +27,7 @@ use s4mm_core::{AppPaths, Command, Engine, Event, Settings};
 use crate::icons::AppIcon;
 use crate::model::{EngineEvent, Model, TaskFinished};
 use crate::theme::Mono;
-use crate::views::{mods::ModsView, settings::SettingsView};
+use crate::views::{game::GameView, mods::ModsView, settings::SettingsView};
 use tasks::TasksPanel;
 
 pub const APP_NAME: &str = "The Sims 4 Mod Manager Linux";
@@ -39,15 +39,17 @@ const NOTIFICATION_TAG: &str = "sims4-mod-manager-tasks";
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Page {
 	Mods,
+	Game,
 	Settings,
 }
 
 impl Page {
-	const MAIN: [Self; 1] = [Self::Mods];
+	const MAIN: [Self; 2] = [Self::Mods, Self::Game];
 
 	fn label(self) -> String {
 		match self {
 			Self::Mods => t!("page.mods"),
+			Self::Game => t!("page.game"),
 			Self::Settings => t!("page.settings"),
 		}
 		.into_owned()
@@ -56,6 +58,7 @@ impl Page {
 	fn icon(self) -> AppIcon {
 		match self {
 			Self::Mods => AppIcon::Mods,
+			Self::Game => AppIcon::Game,
 			Self::Settings => AppIcon::Settings,
 		}
 	}
@@ -63,6 +66,7 @@ impl Page {
 	fn key(self) -> &'static str {
 		match self {
 			Self::Mods => "mods",
+			Self::Game => "game",
 			Self::Settings => "settings",
 		}
 	}
@@ -87,6 +91,7 @@ pub struct Shell {
 	model: Entity<Model>,
 	page: Page,
 	mods: Entity<ModsView>,
+	game: Entity<GameView>,
 	settings: Entity<SettingsView>,
 	tasks: Entity<TasksPanel>,
 	/// Tasks that finished while the window was in the background.
@@ -202,6 +207,7 @@ impl Shell {
 		let page = Page::from_key(&model.read(cx).ui.page).unwrap_or(Page::Mods);
 		let mut shell = Self {
 			mods: cx.new(|cx| ModsView::new(model.clone(), window, cx)),
+			game: cx.new(|cx| GameView::new(model.clone(), cx)),
 			settings: cx.new(|cx| SettingsView::new(model.clone(), cx)),
 			tasks: cx.new(|cx| TasksPanel::new(model.clone(), cx)),
 			model,
@@ -234,6 +240,11 @@ impl Shell {
 			Event::GamesLoaded(_) => {
 				let files = std::mem::take(&mut self.pending_install);
 				self.install(files, window, cx);
+			}
+			Event::GameState {
+				error: Some(error), ..
+			} => {
+				window.push_notification(Notification::error(error.clone()), cx);
 			}
 			Event::Profiles {
 				result: Err(error), ..
@@ -399,6 +410,12 @@ impl Shell {
 	}
 
 	fn set_page(&mut self, page: Page, cx: &mut Context<Self>) {
+		// The game may have run since the page was last shown.
+		if page == Page::Game && self.page != Page::Game {
+			self.model.update(cx, |m, _| {
+				m.game_action(s4mm_core::maintenance::Action::Read)
+			});
+		}
 		self.page = page;
 		self.model.update(cx, |model, _| {
 			model.ui.page = page.key().into();
@@ -542,6 +559,7 @@ impl Render for Shell {
 	fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
 		let content = match self.page {
 			Page::Mods => self.mods.clone().into_any_element(),
+			Page::Game => self.game.clone().into_any_element(),
 			Page::Settings => self.settings.clone().into_any_element(),
 		};
 		let drop_tint = cx.theme().primary.opacity(0.08);

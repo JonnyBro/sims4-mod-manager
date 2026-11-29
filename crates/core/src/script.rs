@@ -12,11 +12,13 @@ pub enum Error {
 	NotZip,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Contents {
 	/// `.pyc` and `.py` files.
 	pub modules: usize,
 	pub files: usize,
+	/// Top-level packages, the names tracebacks show.
+	pub roots: Vec<String>,
 }
 
 /// Reads only the zip's file list.
@@ -38,6 +40,14 @@ pub fn read_contents(path: &Path) -> Result<Contents, Error> {
 		let lower = name.to_lowercase();
 		if lower.ends_with(".pyc") || lower.ends_with(".py") {
 			contents.modules += 1;
+			let root = name.split('/').next().unwrap_or_default();
+			let root = root
+				.strip_suffix(".pyc")
+				.or_else(|| root.strip_suffix(".py"))
+				.unwrap_or(root);
+			if !root.is_empty() && !contents.roots.iter().any(|r| r == root) {
+				contents.roots.push(root.to_owned());
+			}
 		}
 	}
 	Ok(contents)
@@ -75,6 +85,7 @@ pub(crate) mod tests {
 			Contents {
 				modules: 2,
 				files: 3,
+				roots: vec!["mod".into()],
 			}
 		);
 		std::fs::write(&path, b"not a zip").unwrap();

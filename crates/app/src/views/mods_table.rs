@@ -236,25 +236,25 @@ impl TableDelegate for ModsTable {
 		let column = match col_ix {
 			PREVIEW => Column::new("preview", "").width(px(48.)).resizable(false),
 			NAME => Column::new("name", t!("mods.col_name"))
-				.width(px(460.))
+				.width(px(360.))
 				.min_width(px(160.))
 				.sortable(),
 			KIND => Column::new("kind", t!("mods.col_kind"))
-				.width(px(150.))
+				.width(px(140.))
 				.sortable(),
 			FILES => Column::new("files", t!("mods.col_files"))
-				.width(px(80.))
+				.width(px(70.))
 				.text_right()
 				.sortable(),
 			SIZE => Column::new("size", t!("mods.col_size"))
-				.width(px(100.))
+				.width(px(90.))
 				.text_right()
 				.sortable(),
 			MODIFIED => Column::new("modified", t!("mods.col_modified"))
 				.width(px(110.))
 				.sortable(),
 			_ => Column::new("problems", t!("mods.col_problems"))
-				.width(px(100.))
+				.width(px(90.))
 				.text_right()
 				.sortable(),
 		};
@@ -290,8 +290,8 @@ impl TableDelegate for ModsTable {
 		let off = node.files > 0 && node.disabled == node.files;
 		let right = |text: String| div().w_full().text_right().whitespace_nowrap().child(text);
 		match col_ix {
-			// Real previews come from the packages later; until then every row gets the same box.
-			PREVIEW => div()
+			// Real previews come from the packages later; until then files get the same box.
+			PREVIEW if !node.is_folder() => div()
 				.size(px(PREVIEW_SIZE))
 				.flex_shrink_0()
 				.rounded(theme.radius)
@@ -385,14 +385,12 @@ impl TableDelegate for ModsTable {
 			}
 			KIND => div()
 				.truncate()
-				.text_sm()
 				.when(off, |this| this.text_color(muted))
 				.child(kind_label(node.kind))
 				.into_any_element(),
 			FILES if node.is_folder() => right(node.files.to_string()).into_any_element(),
 			SIZE => right(format_size(node.size)).into_any_element(),
 			MODIFIED => div()
-				.text_sm()
 				.text_color(muted)
 				.whitespace_nowrap()
 				.child(format_date(node.modified))
