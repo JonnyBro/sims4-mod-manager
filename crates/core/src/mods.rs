@@ -1,10 +1,15 @@
 //! What is in the Mods folder, grouped by the folder each file sits in.
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
+
+use rust_i18n::t;
 
 use crate::dbpf::{self, types};
 use crate::script;
+
+/// The game only loads `*.package` and `*.ts4script`, so this suffix turns a file off.
+pub const DISABLED_SUFFIX: &str = ".disabled";
 
 /// The default Resource.cfg loads packages up to five folders deep.
 pub const MAX_PACKAGE_DEPTH: usize = 5;
@@ -36,8 +41,9 @@ pub enum Problem {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ModFile {
-	/// Relative to the Mods folder.
+	/// Relative to the Mods folder, as on disk: with the suffix when disabled.
 	pub path: PathBuf,
+	pub enabled: bool,
 	/// `None` when the file is broken.
 	pub kind: Option<FileKind>,
 	pub size: u64,
@@ -48,8 +54,37 @@ pub struct ModFile {
 
 impl ModFile {
 	pub fn is_script(&self) -> bool {
-		is_script(&self.path)
+		is_script(&active_path(&self.path))
 	}
+
+	/// The file name without the disabled suffix.
+	pub fn name(&self) -> String {
+		active_path(&self.path)
+			.file_name()
+			.map(|n| n.to_string_lossy().into_owned())
+			.unwrap_or_default()
+	}
+}
+
+/// The path without the disabled suffix.
+pub fn active_path(path: &Path) -> PathBuf {
+	match path
+		.to_str()
+		.and_then(|p| strip_suffix_ignore_case(p, DISABLED_SUFFIX))
+	{
+		Some(active) => PathBuf::from(active),
+		None => path.to_path_buf(),
+	}
+}
+
+fn strip_suffix_ignore_case<'a>(text: &'a str, suffix: &str) -> Option<&'a str> {
+	let split = text.len().checked_sub(suffix.len())?;
+	let (head, tail) = (text.get(..split)?, text.get(split..)?);
+	tail.eq_ignore_ascii_case(suffix).then_some(head)
+}
+
+fn is_disabled(path: &Path) -> bool {
+	active_path(path) != path
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -80,27 +115,38 @@ impl Mod {
 		self.files.iter().filter(|f| f.problem.is_some()).count()
 	}
 
-	/// Scripts and packages together count as mixed; packages take the kind most of them have.
 	pub fn kind(&self) -> ModKind {
-		let scripts = self.files.iter().filter(|f| f.is_script()).count();
-		if scripts == self.files.len() {
-			return ModKind::Script;
-		}
-		if scripts > 0 {
-			return ModKind::Mixed;
-		}
-		let mut counts: BTreeMap<PackageKind, usize> = BTreeMap::new();
-		for file in &self.files {
-			if let Some(FileKind::Package { kind, .. }) = file.kind {
-				*counts.entry(kind).or_default() += 1;
-			}
-		}
-		let kind = counts
-			.into_iter()
-			.max_by(|a, b| a.1.cmp(&b.1).then(b.0.cmp(&a.0)))
-			.map_or(PackageKind::Other, |(kind, _)| kind);
-		ModKind::Package(kind)
+		kind_of(&self.files)
 	}
+}
+
+/// Scripts and packages together count as mixed; packages take the kind most of them have.
+pub fn kind_of<'a>(files: impl IntoIterator<Item = &'a ModFile>) -> ModKind {
+	let mut total = 0;
+	let mut scripts = 0;
+	let mut counts: BTreeMap<PackageKind, usize> = BTreeMap::new();
+	for file in files {
+		total += 1;
+		if file.is_script() {
+			scripts += 1;
+		} else if let Some(FileKind::Package { kind, .. }) = file.kind {
+			*counts.entry(kind).or_default() += 1;
+		}
+	}
+	if total == 0 {
+		return ModKind::Package(PackageKind::Empty);
+	}
+	if scripts == total {
+		return ModKind::Script;
+	}
+	if scripts > 0 {
+		return ModKind::Mixed;
+	}
+	let kind = counts
+		.into_iter()
+		.max_by(|a, b| a.1.cmp(&b.1).then(b.0.cmp(&a.0)))
+		.map_or(PackageKind::Other, |(kind, _)| kind);
+	ModKind::Package(kind)
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -163,8 +209,7 @@ pub fn scan(mods_dir: &Path) -> std::io::Result<ModList> {
 		.collect();
 	mods.extend(loose.into_iter().map(|file| {
 		Mod {
-			name: file
-				.path
+			name: active_path(&file.path)
 				.file_stem()
 				.map(|n| n.to_string_lossy().into_owned())
 				.unwrap_or_default(),
@@ -196,7 +241,7 @@ fn walk(root: &Path, dir: &Path, depth: usize, files: &mut Vec<ModFile>, other_f
 		};
 		if meta.is_dir() {
 			walk(root, &path, depth + 1, files, other_files);
-		} else if is_package(&path) || is_script(&path) {
+		} else if is_package(&active_path(&path)) || is_script(&active_path(&path)) {
 			let relative = path.strip_prefix(root).unwrap_or(&path).to_path_buf();
 			files.push(read_file(&path, relative, &meta));
 		} else if !path
@@ -215,7 +260,8 @@ fn read_file(path: &Path, relative: PathBuf, meta: &std::fs::Metadata) -> ModFil
 		.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
 		.map_or(0, |d| d.as_secs() as i64);
 	let depth = relative.components().count().saturating_sub(1);
-	let script = is_script(path);
+	let enabled = !is_disabled(path);
+	let script = is_script(&active_path(path));
 	let read = if script {
 		script::read_contents(path)
 			.map(|c| FileKind::Script { modules: c.modules })
@@ -237,16 +283,51 @@ fn read_file(path: &Path, relative: PathBuf, meta: &std::fs::Metadata) -> ModFil
 		Ok(kind) => (Some(kind), None),
 		Err(error) => (None, Some(Problem::Broken(error))),
 	};
-	if depth > max {
+	// The game skips a disabled file anyway, so its depth does not matter.
+	if enabled && depth > max {
 		problem = Some(Problem::TooDeep { depth, max });
 	}
 	ModFile {
 		path: relative,
+		enabled,
 		kind,
 		size: meta.len(),
 		modified,
 		problem,
 	}
+}
+
+/// Adds or removes the disabled suffix of each file; returns one message per file that failed.
+pub fn set_enabled(mods_dir: &Path, files: &[PathBuf], enabled: bool) -> Vec<String> {
+	let mut errors = Vec::new();
+	for relative in files {
+		let inside = relative
+			.components()
+			.all(|c| matches!(c, Component::Normal(_)));
+		if !inside {
+			errors.push(t!("toggle.outside", path = relative.display()).into_owned());
+			continue;
+		}
+		let path = mods_dir.join(relative);
+		if is_disabled(&path) != enabled {
+			continue;
+		}
+		let target = if enabled {
+			active_path(&path)
+		} else {
+			let mut name = path.clone().into_os_string();
+			name.push(DISABLED_SUFFIX);
+			PathBuf::from(name)
+		};
+		if target.exists() {
+			errors.push(t!("toggle.exists", path = target.display()).into_owned());
+			continue;
+		}
+		if let Err(e) = std::fs::rename(&path, &target) {
+			errors.push(t!("toggle.failed", path = path.display(), error = e).into_owned());
+		}
+	}
+	errors
 }
 
 fn package_kind(keys: &[dbpf::ResourceKey]) -> PackageKind {
@@ -325,6 +406,36 @@ mod tests {
 			Some(Problem::Broken(_))
 		));
 		assert_eq!(list.problems(), 3);
+	}
+
+	#[test]
+	fn disabled_files() {
+		let temp = tempfile::tempdir().unwrap();
+		let mods = temp.path();
+		let cas = crate::dbpf::tests::package(&[key(types::CAS_PART)]);
+		write(&mods.join("Hair/one.package"), &cas);
+		write(&mods.join("a/b/c/d/e/f/deep.package.DISABLED"), &cas);
+
+		let list = scan(mods).unwrap();
+		let deep = &list.mods.iter().find(|m| m.name == "f").unwrap().files[0];
+		assert!(!deep.enabled);
+		assert_eq!(deep.name(), "deep.package");
+		assert_eq!(deep.problem, None);
+
+		let one = PathBuf::from("Hair/one.package");
+		assert!(set_enabled(mods, std::slice::from_ref(&one), false).is_empty());
+		assert!(mods.join("Hair/one.package.disabled").exists());
+		let disabled = PathBuf::from("Hair/one.package.disabled");
+		assert!(set_enabled(mods, std::slice::from_ref(&disabled), false).is_empty());
+		assert!(set_enabled(mods, std::slice::from_ref(&disabled), true).is_empty());
+		assert!(mods.join("Hair/one.package").exists());
+
+		write(&mods.join("Hair/one.package.disabled"), &cas);
+		assert_eq!(set_enabled(mods, &[one], false).len(), 1);
+		assert_eq!(
+			set_enabled(mods, &[PathBuf::from("../x.package")], false).len(),
+			1
+		);
 	}
 
 	#[test]

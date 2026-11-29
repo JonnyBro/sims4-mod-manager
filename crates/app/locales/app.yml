@@ -197,9 +197,6 @@ game.loading:
 mods.col_name:
   en: "Name"
   ru: "Название"
-mods.col_folder:
-  en: "Folder"
-  ru: "Папка"
 mods.col_kind:
   en: "Type"
   ru: "Тип"
@@ -234,8 +231,14 @@ mods.scanning:
   en: "Reading the Mods folder..."
   ru: "Чтение папки Mods..."
 mods.summary:
-  en: "Shown: %{shown} of %{mods} mods. Files: %{files}, problems: %{problems}."
-  ru: "Показано модов: %{shown} из %{mods}. Файлов: %{files}, проблем: %{problems}."
+  en: "Files shown: %{shown} of %{files}. Turned off: %{disabled}. Problems: %{problems}."
+  ru: "Показано файлов: %{shown} из %{files}. Выключено: %{disabled}. Проблем: %{problems}."
+mods.expand_all:
+  en: "Expand All"
+  ru: "Развернуть все"
+mods.collapse_all:
+  en: "Collapse All"
+  ru: "Свернуть все"
 mods.problems_in:
   en: "The game will not load these files from %{name}:"
   ru: "Эти файлы из %{name} игра не загрузит:"
@@ -254,3 +257,42 @@ set.game_rescan:
 set.game_hint:
   en: "Steam, Lutris, Heroic and Bottles installs are found on their own. Add a folder if yours is elsewhere: the one with Mods and saves, or Mods itself."
   ru: "Установки из Steam, Lutris, Heroic и Bottles находятся сами. Если игра стоит в другом месте, добавьте её папку с Mods и saves или саму папку Mods."
+mods.menu_open_folder:
+  en: "Open Folder"
+  ru: "Открыть папку"
+mods.menu_show_file:
+  en: "Show in Folder"
+  ru: "Показать в папке"
+mods.menu_expand:
+  en: "Expand Everything Inside"
+  ru: "Развернуть всё внутри"
+mods.menu_collapse:
+  en: "Collapse Everything Inside"
+  ru: "Свернуть всё внутри"
+mods.menu_copy_path:
+  en: "Copy Path"
+  ru: "Копировать путь"
+mods.menu_copy_name:
+  en: "Copy Name"
+  ru: "Копировать название"
+mods.menu_disable:
+  en: "Turn Off"
+  ru: "Выключить"
+mods.menu_enable:
+  en: "Turn On"
+  ru: "Включить"
+mods.menu_disable_all:
+  en: "Turn Off Everything Inside"
+  ru: "Выключить всё внутри"
+mods.menu_enable_all:
+  en: "Turn On Everything Inside"
+  ru: "Включить всё внутри"
+mods.tag_off:
+  en: "off"
+  ru: "выключен"
+mods.tag_all_off:
+  en: "all off"
+  ru: "все выключены"
+mods.tag_some_off:
+  en: "off: %{n}"
+  ru: "выключено: %{n}"

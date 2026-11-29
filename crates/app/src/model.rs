@@ -1,5 +1,6 @@
 //! State every page shares: engine, settings, the game, its mods, tasks.
 
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -80,6 +81,8 @@ pub struct Model {
 	pub game: Option<Game>,
 	pub mods: Mods,
 	scan_request: Option<RequestId>,
+	/// A scan is running; the last list stays on screen meanwhile.
+	pub scanning: bool,
 	next_request: RequestId,
 	pub tasks: Vec<TaskView>,
 	pub ui: UiState,
@@ -100,6 +103,7 @@ impl Model {
 			game: None,
 			mods: Mods::None,
 			scan_request: None,
+			scanning: false,
 			next_request: 0,
 			tasks: Vec::new(),
 			ui,
@@ -113,6 +117,9 @@ impl Model {
 
 	pub fn set_game(&mut self, game: Option<Game>, cx: &mut Context<Self>) {
 		let dir = game.as_ref().map(|g| g.user_dir.clone());
+		if self.game.as_ref().map(|g| &g.user_dir) != dir.as_ref() {
+			self.mods = Mods::None;
+		}
 		self.game = game;
 		if self.settings.current_game != dir {
 			self.update_settings(|s| s.current_game = dir, cx);
@@ -124,15 +131,30 @@ impl Model {
 	pub fn rescan(&mut self, cx: &mut Context<Self>) {
 		let Some(mods_dir) = self.game.as_ref().map(Game::mods_dir) else {
 			self.scan_request = None;
+			self.scanning = false;
 			self.mods = Mods::None;
 			cx.notify();
 			return;
 		};
 		let request = self.request_id();
 		self.scan_request = Some(request);
-		self.mods = Mods::Scanning;
+		self.scanning = true;
+		if !matches!(self.mods, Mods::Ready(_)) {
+			self.mods = Mods::Scanning;
+		}
 		self.send(Command::ScanMods { request, mods_dir });
 		cx.notify();
+	}
+
+	/// Turns files of the current game on or off, then reads the Mods folder again.
+	pub fn set_enabled(&mut self, files: Vec<PathBuf>, enabled: bool) {
+		if let Some(game) = &self.game {
+			self.send(Command::SetEnabled {
+				mods_dir: game.mods_dir(),
+				files,
+				enabled,
+			});
+		}
 	}
 
 	/// Saves the change, then looks for the game again with it.
@@ -193,12 +215,17 @@ impl Model {
 			Event::ModsScanned { request, result } => {
 				if self.scan_request == Some(request) {
 					self.scan_request = None;
+					self.scanning = false;
 					self.mods = match result {
 						Ok(list) => Mods::Ready(list),
 						Err(error) => Mods::Failed(error),
 					};
 					cx.notify();
 				}
+			}
+			Event::EnabledChanged { errors } => {
+				cx.emit(EngineEvent(Event::EnabledChanged { errors }));
+				self.rescan(cx);
 			}
 			Event::TaskUpdated(snapshot) => {
 				match self.tasks.iter_mut().find(|t| t.snapshot.id == snapshot.id) {

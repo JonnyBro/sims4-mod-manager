@@ -82,12 +82,49 @@ pub fn open_with_desktop(target: impl AsRef<std::ffi::OsStr>) {
 	}
 }
 
+/// Opens the file's folder with the file selected, or just the folder if the file manager can't.
+pub fn show_in_folder(path: &Path) {
+	let uri = file_uri(path);
+	let shown = std::process::Command::new("dbus-send")
+		.args([
+			"--session",
+			"--dest=org.freedesktop.FileManager1",
+			"--type=method_call",
+			"/org/freedesktop/FileManager1",
+			"org.freedesktop.FileManager1.ShowItems",
+			&format!("array:string:{uri}"),
+			"string:",
+		])
+		.stdout(std::process::Stdio::null())
+		.stderr(std::process::Stdio::null())
+		.status()
+		.is_ok_and(|s| s.success());
+	if !shown {
+		open_folder_of(path);
+	}
+}
+
 pub fn open_folder_of(path: &Path) {
 	if path.is_dir() {
 		open_with_desktop(path);
 	} else if let Some(parent) = path.parent() {
 		open_with_desktop(parent);
 	}
+}
+
+/// Commas are escaped too: dbus-send splits array items on them.
+fn file_uri(path: &Path) -> String {
+	use std::os::unix::ffi::OsStrExt;
+
+	let mut uri = String::from("file://");
+	for &byte in path.as_os_str().as_bytes() {
+		if byte.is_ascii_alphanumeric() || b"/-_.~".contains(&byte) {
+			uri.push(byte as char);
+		} else {
+			uri.push_str(&format!("%{byte:02X}"));
+		}
+	}
+	uri
 }
 
 /// The trimmed text of an input.
@@ -161,6 +198,14 @@ mod tests {
 	use super::*;
 	// gpui_kit's prelude has a `test` attribute of its own.
 	use ::core::prelude::v1::test;
+
+	#[test]
+	fn uris() {
+		assert_eq!(
+			file_uri(Path::new("/a b/Kritical´s, x.package")),
+			"file:///a%20b/Kritical%C2%B4s%2C%20x.package"
+		);
+	}
 
 	#[test]
 	fn sizes() {

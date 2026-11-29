@@ -19,6 +19,12 @@ pub enum Command {
 		request: RequestId,
 		mods_dir: PathBuf,
 	},
+	/// Renames files under `mods_dir`; answered with [`Event::EnabledChanged`].
+	SetEnabled {
+		mods_dir: PathBuf,
+		files: Vec<PathBuf>,
+		enabled: bool,
+	},
 	/// Answered with [`Event::UpdateAvailable`] when a newer release is out.
 	CheckUpdate,
 	/// Replaces this binary with the release's; a task, then [`Event::UpdateInstalled`].
@@ -34,6 +40,10 @@ pub enum Event {
 	ModsScanned {
 		request: RequestId,
 		result: Result<Arc<ModList>, String>,
+	},
+	/// One message per file that could not be renamed.
+	EnabledChanged {
+		errors: Vec<String>,
 	},
 	TaskUpdated(TaskSnapshot),
 	TaskLog {

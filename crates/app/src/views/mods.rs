@@ -1,17 +1,20 @@
 use std::sync::Arc;
 
-use gpui_kit::component::button::Button;
+use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::table::{DataTable, TableEvent, TableState};
-use gpui_kit::component::{ActiveTheme, Disableable, Icon, IconName, Sizable, h_flex, v_flex};
+use gpui_kit::component::{
+	ActiveTheme, Disableable, Icon, IconName, Sizable, Size, h_flex, v_flex,
+};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use rust_i18n::t;
 use s4mm_core::mods::ModList;
+use s4mm_core::tree::Tree;
 
 use super::columns::new_table;
-use super::mods_table::ModsTable;
+use super::mods_table::{self, ModsTable};
 use crate::cli::problem_text;
 use crate::model::{Model, Mods};
 use crate::theme::Mono;
@@ -30,7 +33,9 @@ pub struct ModsView {
 impl ModsView {
 	pub fn new(model: Entity<Model>, window: &mut Window, cx: &mut Context<Self>) -> Self {
 		let search = widgets::new_input("", t!("mods.search").into_owned(), window, cx);
-		let (table, widths) = new_table(ModsTable::default(), &model, window, cx);
+		let mut delegate = ModsTable::default();
+		delegate.set_model(model.downgrade());
+		let (table, widths) = new_table(delegate, &model, window, cx);
 		let subscriptions = vec![
 			widths,
 			cx.observe(&model, |this, _, cx| this.sync(cx)),
@@ -41,10 +46,20 @@ impl ModsView {
 					cx.notify();
 				}
 				TableEvent::DoubleClickedRow(row) => {
-					if let Some(m) = table.read(cx).delegate().row(*row)
-						&& let Some(game) = &this.model.read(cx).game
-					{
-						widgets::open_with_desktop(game.mods_dir().join(&m.folder));
+					let Some(node) = table.read(cx).delegate().row(*row) else {
+						return;
+					};
+					if node.is_folder() {
+						let id = table.read(cx).delegate().row_id(*row);
+						table.update(cx, |table, cx| {
+							if let Some(id) = id {
+								table.delegate_mut().toggle(id);
+							}
+							table.refresh(cx);
+						});
+					} else if let Some(game) = &this.model.read(cx).game {
+						let path = game.mods_dir().join(&node.path);
+						widgets::show_in_folder(&path);
 					}
 				}
 				_ => {}
@@ -80,9 +95,17 @@ impl ModsView {
 		if changed {
 			self.shown = list.clone();
 			self.selected = None;
+			let tree = Arc::new(list.as_deref().map(Tree::build).unwrap_or_default());
+			let mods_dir = self
+				.model
+				.read(cx)
+				.game
+				.as_ref()
+				.map(|g| g.mods_dir())
+				.unwrap_or_default();
 			self.table.update(cx, |table, cx| {
 				table.clear_selection(cx);
-				table.delegate_mut().set_list(list.unwrap_or_default());
+				table.delegate_mut().set_tree(tree, mods_dir);
 				table.refresh(cx);
 			});
 		}
@@ -109,10 +132,19 @@ impl ModsView {
 		self.apply_filter(cx);
 	}
 
+	fn expand_all(&mut self, open: bool, cx: &mut Context<Self>) {
+		self.selected = None;
+		self.table.update(cx, |table, cx| {
+			table.clear_selection(cx);
+			table.delegate_mut().expand_all(open);
+			table.refresh(cx);
+		});
+	}
+
 	fn toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
 		let model = self.model.read(cx);
 		let has_game = model.game.is_some();
-		let scanning = matches!(model.mods, Mods::Scanning);
+		let scanning = model.scanning;
 		let mods_dir = model.game.as_ref().map(|g| g.mods_dir());
 		h_flex()
 			.gap_2()
@@ -126,6 +158,22 @@ impl ModsView {
 					})),
 			)
 			.child(div().flex_1())
+			.child(
+				Button::new("mods-expand")
+					.icon(Icon::new(IconName::ChevronDown))
+					.tooltip(t!("mods.expand_all"))
+					.small()
+					.ghost()
+					.on_click(cx.listener(|this, _, _, cx| this.expand_all(true, cx))),
+			)
+			.child(
+				Button::new("mods-collapse")
+					.icon(Icon::new(IconName::ChevronUp))
+					.tooltip(t!("mods.collapse_all"))
+					.small()
+					.ghost()
+					.on_click(cx.listener(|this, _, _, cx| this.expand_all(false, cx))),
+			)
 			.child(
 				Button::new("mods-refresh")
 					.icon(Icon::new(IconName::RefreshCw))
@@ -153,13 +201,14 @@ impl ModsView {
 			)
 	}
 
-	/// The files of the selected mod that the game will not load.
+	/// The files under the selected row that the game will not load.
 	fn details(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-		let table = self.table.read(cx);
-		let m = table.delegate().row(self.selected?)?;
-		let problems: Vec<_> = m
-			.files
-			.iter()
+		let table = self.table.read(cx).delegate();
+		let id = table.row_id(self.selected?)?;
+		let tree = table.tree();
+		let problems: Vec<_> = tree
+			.files_under(id)
+			.into_iter()
 			.filter_map(|f| {
 				f.problem
 					.as_ref()
@@ -169,6 +218,7 @@ impl ModsView {
 		if problems.is_empty() {
 			return None;
 		}
+		let name = tree.nodes[id].name.clone();
 		let theme = cx.theme().clone();
 		Some(
 			v_flex()
@@ -184,7 +234,7 @@ impl ModsView {
 				.child(
 					div()
 						.font_weight(FontWeight::SEMIBOLD)
-						.child(t!("mods.problems_in", name = m.name).into_owned()),
+						.child(t!("mods.problems_in", name = name).into_owned()),
 				)
 				.children(problems.into_iter().map(|(path, text)| {
 					v_flex()
@@ -210,11 +260,12 @@ impl ModsView {
 			Mods::Failed(error) => empty_state(error.clone(), cx),
 			Mods::Ready(list) if list.mods.is_empty() => empty_state(t!("mods.empty"), cx),
 			Mods::Ready(list) => {
+				let delegate = self.table.read(cx).delegate();
 				let summary = t!(
 					"mods.summary",
-					shown = self.table.read(cx).delegate().shown(),
-					mods = list.mods.len(),
+					shown = delegate.shown_files(),
 					files = list.files(),
+					disabled = delegate.tree().root().disabled,
 					problems = list.problems()
 				)
 				.into_owned();
@@ -223,10 +274,11 @@ impl ModsView {
 					.gap_2()
 					.child(hint(summary, cx))
 					.child(
-						div()
-							.flex_1()
-							.min_h_0()
-							.child(DataTable::new(&self.table).stripe(true)),
+						div().flex_1().min_h_0().child(
+							DataTable::new(&self.table)
+								.stripe(true)
+								.with_size(Size::Size(px(mods_table::ROW_HEIGHT))),
+						),
 					)
 					.children(self.details(cx))
 					.into_any_element()

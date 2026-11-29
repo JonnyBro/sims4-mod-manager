@@ -177,6 +177,17 @@ async fn run(
 					sink.emit(Event::ModsScanned { request, result });
 				});
 			}
+			Command::SetEnabled {
+				mods_dir,
+				files,
+				enabled,
+			} => {
+				let sink = context.sink.clone();
+				tokio::task::spawn_blocking(move || {
+					let errors = crate::mods::set_enabled(&mods_dir, &files, enabled);
+					sink.emit(Event::EnabledChanged { errors });
+				});
+			}
 			Command::Cancel(id) => context.tasks.cancel(id),
 			Command::CheckUpdate => {
 				tokio::spawn(update::check(context.clone()));

@@ -5,7 +5,22 @@ use gpui_kit::component::Icon;
 use gpui_kit::{AssetSource, Result, SharedString};
 
 // Default Assets hold only gpui-component's icons; any other must be listed or it renders blank.
-icon_assets!(ExtraIcons, [Download, ListTodo, Package, RefreshCw]);
+icon_assets!(
+	ExtraIcons,
+	[
+		ChevronRight,
+		Download,
+		Eye,
+		EyeOff,
+		FileCode,
+		Folder,
+		FolderOpen,
+		Image,
+		ListTodo,
+		Package,
+		RefreshCw
+	]
+);
 
 pub struct AppAssets;
 

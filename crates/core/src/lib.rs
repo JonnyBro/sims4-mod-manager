@@ -13,6 +13,7 @@ pub mod paths;
 pub mod script;
 pub mod settings;
 pub mod steam;
+pub mod tree;
 pub mod vdf;
 
 pub use engine::{Command, Engine, Event};

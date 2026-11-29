@@ -223,6 +223,11 @@ impl Shell {
 			Event::SettingsSaveFailed(error) => {
 				window.push_notification(Notification::error(error.clone()), cx);
 			}
+			Event::EnabledChanged { errors } => {
+				for error in errors {
+					window.push_notification(Notification::error(error.clone()), cx);
+				}
+			}
 			Event::UpdateAvailable(release) => {
 				if matches!(self.update, Update::None) {
 					self.update = Update::Available(release.clone());

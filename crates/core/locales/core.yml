@@ -59,3 +59,12 @@ script.io:
 script.not_zip:
   en: "Not a script archive."
   ru: "Это не архив скрипта."
+toggle.outside:
+  en: "%{path} is outside the Mods folder."
+  ru: "%{path} находится вне папки Mods."
+toggle.exists:
+  en: "%{path} already exists, the file was left as it is."
+  ru: "%{path} уже существует, файл оставлен как есть."
+toggle.failed:
+  en: "Could not rename %{path}: %{error}"
+  ru: "Не удалось переименовать %{path}: %{error}"
