@@ -45,6 +45,8 @@ pub struct Report {
 	pub unchanged: usize,
 	/// Files in the source that are not mods: readmes, previews, configs.
 	pub skipped: usize,
+	/// Every file the install put or found in place, relative to Mods.
+	pub files: Vec<PathBuf>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -181,6 +183,7 @@ fn place(
 		target = disabled;
 	}
 	let path = mods_dir.join(&target);
+	report.files.push(target.clone());
 	if path.exists() {
 		if same_content(from, &path).map_err(io(&path))? {
 			report.unchanged += 1;

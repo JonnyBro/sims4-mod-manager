@@ -55,6 +55,9 @@ pub struct Settings {
 	/// The game version last seen per user folder, to notice an update.
 	#[serde(skip_serializing_if = "BTreeMap::is_empty")]
 	pub seen_versions: BTreeMap<String, String>,
+	/// The user's own CurseForge API key; empty means the one built in.
+	#[serde(skip_serializing_if = "String::is_empty")]
+	pub curseforge_key: String,
 	/// Don't ask GitHub for a newer release at start.
 	#[serde(skip_serializing_if = "std::ops::Not::not")]
 	pub skip_update_check: bool,

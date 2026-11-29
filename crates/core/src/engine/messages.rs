@@ -38,6 +38,36 @@ pub enum Command {
 	RestoreResourceCfg {
 		mods_dir: PathBuf,
 	},
+	/// One page of CurseForge search results; answered with [`Event::CfPage`].
+	CfSearch {
+		request: RequestId,
+		key: String,
+		query: String,
+		sort: crate::curseforge::Sort,
+		/// The first result, counted in mods.
+		index: u32,
+	},
+	/// Current details of these CurseForge mods; answered with [`Event::CfMods`].
+	CfMods {
+		request: RequestId,
+		key: String,
+		ids: Vec<u64>,
+	},
+	/// A task; then [`Event::InstalledRecords`] and [`Event::FilesChanged`].
+	CfInstall {
+		key: String,
+		user_dir: PathBuf,
+		item: Box<crate::curseforge::Mod>,
+	},
+	/// Answered with [`Event::InstalledRecords`].
+	LoadInstalled {
+		user_dir: PathBuf,
+	},
+	/// A small download such as a logo; answered with [`Event::Image`].
+	FetchImage {
+		request: RequestId,
+		url: String,
+	},
 	/// Reads the folder again and compares the files; answered with [`Event::Conflicts`].
 	FindConflicts {
 		request: RequestId,
@@ -74,6 +104,23 @@ pub enum Event {
 	ModsScanned {
 		request: RequestId,
 		result: Result<Arc<ModList>, String>,
+	},
+	CfPage {
+		request: RequestId,
+		index: u32,
+		result: Result<Arc<crate::curseforge::Page>, String>,
+	},
+	CfMods {
+		request: RequestId,
+		result: Result<Arc<Vec<crate::curseforge::Mod>>, String>,
+	},
+	InstalledRecords {
+		user_dir: PathBuf,
+		records: Arc<Vec<crate::installed::Record>>,
+	},
+	Image {
+		request: RequestId,
+		result: Result<Arc<Vec<u8>>, String>,
 	},
 	Conflicts {
 		request: RequestId,

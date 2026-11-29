@@ -207,6 +207,23 @@ pub fn shorten_middle(text: &str, max: usize) -> String {
 	format!("{head}...{tail}")
 }
 
+/// The format of an image file by its first bytes, for the ones gpui shows.
+pub fn image_format(data: &[u8]) -> Option<ImageFormat> {
+	if data.starts_with(b"\x89PNG") {
+		Some(ImageFormat::Png)
+	} else if data.starts_with(&[0xff, 0xd8, 0xff]) {
+		Some(ImageFormat::Jpeg)
+	} else if data.starts_with(b"GIF8") {
+		Some(ImageFormat::Gif)
+	} else if data.starts_with(b"BM") {
+		Some(ImageFormat::Bmp)
+	} else if data.len() > 12 && data.starts_with(b"RIFF") && &data[8..12] == b"WEBP" {
+		Some(ImageFormat::Webp)
+	} else {
+		None
+	}
+}
+
 pub fn file_name(path: &Path) -> String {
 	path.file_name()
 		.map(|n| n.to_string_lossy().into_owned())

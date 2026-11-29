@@ -554,3 +554,84 @@ cli.conflict_shared:
 cli.conflict_summary:
   en: "Script clashes: %{scripts}, identical files: %{copies}, shared resources: %{shared}, hidden as likely copies or inside one folder: %{hidden} (show them with --all)."
   ru: "Конфликтов скриптов: %{scripts}, одинаковых файлов: %{copies}, общих ресурсов: %{shared}, скрыто как вероятные копии или внутри одной папки: %{hidden} (показать: --all)."
+set.cf_key:
+  en: "API key:"
+  ru: "Ключ API:"
+set.cf_key_placeholder:
+  en: "Your CurseForge API key"
+  ru: "Ваш ключ API CurseForge"
+set.cf_key_hint:
+  en: "This build has no key of its own. Get one at console.curseforge.com and paste it here."
+  ru: "В этой сборке нет своего ключа. Получите его на console.curseforge.com и вставьте сюда."
+set.cf_key_hint_built_in:
+  en: "This build has a key of its own; a key entered here is used instead."
+  ru: "В этой сборке есть свой ключ; если ввести ключ здесь, будет использоваться он."
+cf.subtitle:
+  en: "Search The Sims 4 mods on CurseForge and install them in one click"
+  ru: "Поиск модов The Sims 4 на CurseForge и установка в один клик"
+cf.no_key:
+  en: "CurseForge needs an API key. Add one in the settings."
+  ru: "Для CurseForge нужен ключ API. Добавьте его в настройках."
+cf.search:
+  en: "Search CurseForge"
+  ru: "Поиск на CurseForge"
+cf.find:
+  en: "Find"
+  ru: "Найти"
+cf.tab_search:
+  en: "Search"
+  ru: "Поиск"
+cf.tab_installed:
+  en: "Installed (%{n})"
+  ru: "Установленные (%{n})"
+cf.sort_popular:
+  en: "Popular"
+  ru: "Популярные"
+cf.sort_updated:
+  en: "Recently updated"
+  ru: "Недавно обновлённые"
+cf.sort_downloads:
+  en: "Most downloaded"
+  ru: "Больше всего загрузок"
+cf.sort_name:
+  en: "By name"
+  ru: "По названию"
+cf.nothing:
+  en: "Nothing found."
+  ru: "Ничего не найдено."
+cf.by:
+  en: "%{author}, %{downloads} downloads, updated %{date}"
+  ru: "%{author}, загрузок: %{downloads}, обновлён %{date}"
+cf.install:
+  en: "Install"
+  ru: "Установить"
+cf.reinstall:
+  en: "Reinstall"
+  ru: "Переустановить"
+cf.open_site:
+  en: "Open on CurseForge"
+  ru: "Открыть на CurseForge"
+cf.installed_tag:
+  en: "installed"
+  ru: "установлен"
+cf.more:
+  en: "Load More (%{shown} of %{total})"
+  ru: "Загрузить ещё (%{shown} из %{total})"
+cf.none_installed:
+  en: "No mods were installed from CurseForge yet."
+  ru: "С CurseForge пока ничего не установлено."
+cf.check_updates:
+  en: "Check for Updates"
+  ru: "Проверить обновления"
+cf.installed_version:
+  en: "Installed: %{version}, files: %{files}"
+  ru: "Установлено: %{version}, файлов: %{files}"
+cf.update_to:
+  en: "Update available: %{version}"
+  ru: "Есть обновление: %{version}"
+cf.up_to_date:
+  en: "Up to date"
+  ru: "Последняя версия"
+cf.update:
+  en: "Update"
+  ru: "Обновить"

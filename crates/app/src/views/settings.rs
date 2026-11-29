@@ -1,5 +1,6 @@
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::checkbox::Checkbox;
+use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::{ActiveTheme, Sizable, WindowExt, h_flex, v_flex};
@@ -14,14 +15,32 @@ use crate::widgets::{self, choice, field, hint, page_header};
 
 pub struct SettingsView {
 	model: Entity<Model>,
-	_subscription: Subscription,
+	cf_key: Entity<InputState>,
+	_subscriptions: Vec<Subscription>,
 }
 
 impl SettingsView {
-	pub fn new(model: Entity<Model>, cx: &mut Context<Self>) -> Self {
+	pub fn new(model: Entity<Model>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+		let key = model.read(cx).settings.curseforge_key.clone();
+		let cf_key =
+			widgets::new_input(&key, t!("set.cf_key_placeholder").into_owned(), window, cx);
+		let subscriptions = vec![
+			cx.observe(&model, |_, _, cx| cx.notify()),
+			cx.subscribe(&cf_key, |this, input, event: &InputEvent, cx| {
+				if matches!(event, InputEvent::Blur | InputEvent::PressEnter { .. }) {
+					let text = input.read(cx).value().trim().to_owned();
+					this.model.update(cx, |m, cx| {
+						if m.settings.curseforge_key != text {
+							m.update_settings(|s| s.curseforge_key = text, cx);
+						}
+					});
+				}
+			}),
+		];
 		Self {
-			_subscription: cx.observe(&model, |_, _, cx| cx.notify()),
 			model,
+			cf_key,
+			_subscriptions: subscriptions,
 		}
 	}
 
@@ -328,6 +347,20 @@ impl Render for SettingsView {
 				cx,
 			))
 			.child(hint(t!("set.game_hint"), cx))
+			.child(section("CurseForge".into()))
+			.child(field(
+				t!("set.cf_key").into_owned(),
+				Input::new(&self.cf_key).small().mask_toggle(),
+				cx,
+			))
+			.child(hint(
+				if s4mm_core::curseforge::built_in_key().is_some() {
+					t!("set.cf_key_hint_built_in")
+				} else {
+					t!("set.cf_key_hint")
+				},
+				cx,
+			))
 			.child(section(t!("set.app").into_owned()))
 			.child(field(
 				t!("set.updates").into_owned(),

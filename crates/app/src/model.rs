@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use gpui_kit::*;
 use s4mm_core::conflicts::Report as ConflictReport;
 use s4mm_core::engine::{RequestId, TaskId, TaskSnapshot, TaskState};
+use s4mm_core::installed::Record as InstalledRecord;
 use s4mm_core::maintenance::{Action as GameAction, GameState};
 use s4mm_core::mods::ModList;
 use s4mm_core::profiles::{Action, GameProfiles};
@@ -92,6 +93,8 @@ pub struct Model {
 	pub game: Option<Game>,
 	pub mods: Mods,
 	pub profiles: Option<Arc<GameProfiles>>,
+	/// Mods of the current game that came from a site.
+	pub installed: Arc<Vec<InstalledRecord>>,
 	pub game_state: Option<Arc<GameState>>,
 	pub conflicts: Conflicts,
 	conflicts_request: Option<RequestId>,
@@ -120,6 +123,7 @@ impl Model {
 			game: None,
 			mods: Mods::None,
 			profiles: None,
+			installed: Arc::default(),
 			game_state: None,
 			conflicts: Conflicts::NotChecked,
 			conflicts_request: None,
@@ -143,6 +147,7 @@ impl Model {
 		if changed {
 			self.mods = Mods::None;
 			self.profiles = None;
+			self.installed = Arc::default();
 			self.game_state = None;
 			self.conflicts = Conflicts::NotChecked;
 			self.conflicts_request = None;
@@ -152,6 +157,11 @@ impl Model {
 		if changed {
 			self.profile(Action::Load);
 			self.game_action(GameAction::Read);
+			if let Some(game) = &self.game {
+				self.send(Command::LoadInstalled {
+					user_dir: game.user_dir.clone(),
+				});
+			}
 			self.check_version(cx);
 		}
 		if self.settings.current_game != dir {
@@ -369,6 +379,12 @@ impl Model {
 					if matches!(self.conflicts, Conflicts::Ready(_)) {
 						self.find_conflicts(cx);
 					}
+					cx.notify();
+				}
+			}
+			Event::InstalledRecords { user_dir, records } => {
+				if self.game.as_ref().map(|g| &g.user_dir) == Some(&user_dir) {
+					self.installed = records;
 					cx.notify();
 				}
 			}

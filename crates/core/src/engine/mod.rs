@@ -1,5 +1,6 @@
 //! The UI sends [`Command`]s; the engine runs them on tokio and answers with [`Event`]s.
 
+mod curseforge;
 mod messages;
 mod task;
 mod update;
@@ -221,6 +222,36 @@ async fn run(
 					};
 					sink.emit(Event::FilesChanged { errors });
 				});
+			}
+			Command::CfSearch {
+				request,
+				key,
+				query,
+				sort,
+				index,
+			} => {
+				tokio::spawn(curseforge::search(
+					context.clone(),
+					request,
+					key,
+					query,
+					sort,
+					index,
+				));
+			}
+			Command::CfMods { request, key, ids } => {
+				tokio::spawn(curseforge::mods(context.clone(), request, key, ids));
+			}
+			Command::CfInstall {
+				key,
+				user_dir,
+				item,
+			} => {
+				tokio::spawn(curseforge::install(context.clone(), key, user_dir, item));
+			}
+			Command::LoadInstalled { user_dir } => curseforge::load_installed(&context, user_dir),
+			Command::FetchImage { request, url } => {
+				tokio::spawn(curseforge::fetch_image(context.clone(), request, url));
 			}
 			Command::FindConflicts { request, mods_dir } => {
 				let sink = context.sink.clone();

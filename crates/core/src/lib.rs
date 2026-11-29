@@ -4,11 +4,13 @@ rust_i18n::i18n!("locales", fallback = "en");
 
 pub mod app_update;
 pub mod conflicts;
+pub mod curseforge;
 pub mod dbpf;
 pub mod engine;
 pub mod error;
 pub mod game;
 pub mod install;
+pub mod installed;
 pub mod maintenance;
 pub mod mods;
 pub mod net;

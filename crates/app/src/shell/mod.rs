@@ -28,7 +28,8 @@ use crate::icons::AppIcon;
 use crate::model::{EngineEvent, Model, TaskFinished};
 use crate::theme::Mono;
 use crate::views::{
-	conflicts::ConflictsView, game::GameView, mods::ModsView, settings::SettingsView,
+	conflicts::ConflictsView, curseforge::CurseForgeView, game::GameView, mods::ModsView,
+	settings::SettingsView,
 };
 use tasks::TasksPanel;
 
@@ -41,17 +42,19 @@ const NOTIFICATION_TAG: &str = "sims4-mod-manager-tasks";
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Page {
 	Mods,
+	CurseForge,
 	Conflicts,
 	Game,
 	Settings,
 }
 
 impl Page {
-	const MAIN: [Self; 3] = [Self::Mods, Self::Conflicts, Self::Game];
+	const MAIN: [Self; 4] = [Self::Mods, Self::CurseForge, Self::Conflicts, Self::Game];
 
 	fn label(self) -> String {
 		match self {
 			Self::Mods => t!("page.mods"),
+			Self::CurseForge => "CurseForge".into(),
 			Self::Conflicts => t!("page.conflicts"),
 			Self::Game => t!("page.game"),
 			Self::Settings => t!("page.settings"),
@@ -62,6 +65,7 @@ impl Page {
 	fn icon(self) -> AppIcon {
 		match self {
 			Self::Mods => AppIcon::Mods,
+			Self::CurseForge => AppIcon::Download,
 			Self::Conflicts => AppIcon::Conflicts,
 			Self::Game => AppIcon::Game,
 			Self::Settings => AppIcon::Settings,
@@ -71,6 +75,7 @@ impl Page {
 	fn key(self) -> &'static str {
 		match self {
 			Self::Mods => "mods",
+			Self::CurseForge => "curseforge",
 			Self::Conflicts => "conflicts",
 			Self::Game => "game",
 			Self::Settings => "settings",
@@ -97,6 +102,7 @@ pub struct Shell {
 	model: Entity<Model>,
 	page: Page,
 	mods: Entity<ModsView>,
+	curseforge: Entity<CurseForgeView>,
 	conflicts: Entity<ConflictsView>,
 	game: Entity<GameView>,
 	settings: Entity<SettingsView>,
@@ -214,9 +220,10 @@ impl Shell {
 		let page = Page::from_key(&model.read(cx).ui.page).unwrap_or(Page::Mods);
 		let mut shell = Self {
 			mods: cx.new(|cx| ModsView::new(model.clone(), window, cx)),
+			curseforge: cx.new(|cx| CurseForgeView::new(model.clone(), window, cx)),
 			conflicts: cx.new(|cx| ConflictsView::new(model.clone(), cx)),
 			game: cx.new(|cx| GameView::new(model.clone(), cx)),
-			settings: cx.new(|cx| SettingsView::new(model.clone(), cx)),
+			settings: cx.new(|cx| SettingsView::new(model.clone(), window, cx)),
 			tasks: cx.new(|cx| TasksPanel::new(model.clone(), cx)),
 			model,
 			page,
@@ -594,6 +601,7 @@ impl Render for Shell {
 	fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
 		let content = match self.page {
 			Page::Mods => self.mods.clone().into_any_element(),
+			Page::CurseForge => self.curseforge.clone().into_any_element(),
 			Page::Conflicts => self.conflicts.clone().into_any_element(),
 			Page::Game => self.game.clone().into_any_element(),
 			Page::Settings => self.settings.clone().into_any_element(),

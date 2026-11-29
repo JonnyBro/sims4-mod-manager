@@ -113,3 +113,15 @@ profile.last:
 profile.default:
   en: "Main"
   ru: "Основной"
+net.status:
+  en: "The server answered with error %{code}."
+  ru: "Сервер ответил ошибкой %{code}."
+cf.no_file:
+  en: "This mod has no files to download."
+  ru: "У этого мода нет файлов для скачивания."
+cf.site_only:
+  en: "The author allows downloads only on the CurseForge website: %{url}"
+  ru: "Автор разрешает скачивать мод только на сайте CurseForge: %{url}"
+cf.downloading:
+  en: "Downloading %{name}"
+  ru: "Скачивание %{name}"
