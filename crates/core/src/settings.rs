@@ -22,7 +22,6 @@ pub enum Language {
 }
 
 impl Language {
-	/// The rust-i18n locale this setting stands for.
 	pub fn locale(self) -> &'static str {
 		match self {
 			Self::English => "en",

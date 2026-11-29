@@ -8,7 +8,6 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct UiState {
-	/// Size and place of the window when it was last closed.
 	pub window: Option<SavedBounds>,
 	pub page: String,
 	pub tasks_open: bool,

@@ -7,7 +7,6 @@ use gpui_kit::component::{ActiveTheme, Selectable, Sizable, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 
-/// A page's heading and the line under it.
 pub fn page_header(title: String, subtitle: Option<String>, cx: &App) -> Div {
 	v_flex()
 		.gap_1()
@@ -27,7 +26,6 @@ pub fn page_header(title: String, subtitle: Option<String>, cx: &App) -> Div {
 		})
 }
 
-/// A label on the left, its control on the right.
 pub fn field(label: String, control: impl IntoElement, cx: &App) -> Div {
 	h_flex()
 		.gap_4()
@@ -68,7 +66,6 @@ pub fn empty_state(text: impl Into<SharedString>, cx: &App) -> AnyElement {
 		.into_any_element()
 }
 
-/// One button of a group where one is selected.
 pub fn choice(id: impl Into<ElementId>, label: impl Into<SharedString>, selected: bool) -> Button {
 	Button::new(id)
 		.label(label)
@@ -77,7 +74,6 @@ pub fn choice(id: impl Into<ElementId>, label: impl Into<SharedString>, selected
 		.selected(selected)
 }
 
-/// Opens a file, folder or link with the desktop's default program.
 pub fn open_with_desktop(target: impl AsRef<std::ffi::OsStr>) {
 	let target = target.as_ref();
 	if let Err(e) = std::process::Command::new("xdg-open").arg(target).spawn() {

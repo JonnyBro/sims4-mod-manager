@@ -101,7 +101,6 @@ pub(crate) struct Context {
 }
 
 impl Context {
-	/// A folder under this run's scratch folder.
 	fn scratch_dir(&self, name: &str) -> std::io::Result<PathBuf> {
 		let dir = self.scratch.0.join(name);
 		std::fs::create_dir_all(&dir)?;

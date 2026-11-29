@@ -9,7 +9,6 @@ use s4mm_core::{AppPaths, Command, Engine, Event, Settings};
 
 use crate::ui_state::UiState;
 
-/// A task's log keeps at most this many lines.
 const MAX_LOG_LINES: usize = 50_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

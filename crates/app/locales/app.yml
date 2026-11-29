@@ -9,11 +9,11 @@ mods.empty:
   en: "Mods will be listed here once the game is found."
   ru: "Здесь появится список модов, когда менеджер найдёт игру."
 mods.subtitle:
-  en: "Installed mods and script mods"
-  ru: "Установленные моды и скриптовые моды"
+  en: "Package files and script mods from the Mods folder"
+  ru: "Файлы .package и скриптовые моды из папки Mods"
 nav.main:
-  en: "Tools"
-  ru: "Инструменты"
+  en: "Manage"
+  ru: "Управление"
 notify.all_finished:
   en: "Tasks finished"
   ru: "Задачи завершены"
@@ -54,8 +54,8 @@ set.desktop_added:
   en: "The app is in the application menu."
   ru: "Приложение добавлено в меню."
 set.desktop_hint:
-  en: "Adds the app and its icon to the application menu."
-  ru: "Добавляет приложение с иконкой в меню приложений."
+  en: "Adds a shortcut with the app icon to the application menu."
+  ru: "Добавляет ярлык с иконкой в меню приложений."
 set.desktop_remove:
   en: "Remove"
   ru: "Убрать"
@@ -135,8 +135,8 @@ update.available:
   en: "Update to %{version}"
   ru: "Обновить до %{version}"
 update.installing:
-  en: "Updating…"
-  ru: "Обновление…"
+  en: "Updating..."
+  ru: "Обновление..."
 update.open_page:
   en: "Version %{version} is out"
   ru: "Вышла версия %{version}"

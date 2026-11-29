@@ -132,7 +132,7 @@ impl Shell {
 			})
 		};
 
-		// A second start only brings this window forward until installs take files.
+		// For now a second start only raises this window; later it will hand over files to install.
 		let forwarded = cx.spawn_in(window, async move |this, cx| {
 			while requests.recv().await.is_ok() {
 				let alive = this.update_in(cx, |_, window, _| window.activate_window());
@@ -313,7 +313,6 @@ impl Shell {
 		}
 	}
 
-	/// The footer button for a new release, if there is one.
 	fn update_button(&self, cx: &mut Context<Self>) -> Option<Button> {
 		let button = Button::new("app-update").small().w_full().justify_start();
 		Some(match &self.update {

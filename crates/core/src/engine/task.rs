@@ -188,7 +188,6 @@ impl Task {
 		self.tasks.sink.emit(Event::TaskUpdated(snapshot));
 	}
 
-	/// Logs `error` and marks the task failed.
 	pub fn fail(&self, error: impl std::fmt::Display) {
 		self.line(rust_i18n::t!("task.error", error = error));
 		self.finish(TaskState::Failed);

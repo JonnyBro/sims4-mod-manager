@@ -3,7 +3,7 @@
  "author": "sims4-mod-manager",
  "themes": [
   {
-   "name": "Default Dark",
+   "name": "S4MM Dark",
    "mode": "dark",
    "is_default": false,
    "radius": 5,
@@ -2053,7 +2053,7 @@
    }
   },
   {
-   "name": "Default Light",
+   "name": "S4MM Light",
    "mode": "light",
    "is_default": false,
    "radius": 5,

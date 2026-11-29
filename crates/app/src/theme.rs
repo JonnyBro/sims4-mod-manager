@@ -8,8 +8,9 @@ use s4mm_core::settings::Theme as ThemeSetting;
 
 const THEMES: &str = include_str!("../assets/themes.json");
 /// Used when the settings name no scheme, or one this build doesn't have.
-pub const DEFAULT_DARK: &str = "Default Dark";
-pub const DEFAULT_LIGHT: &str = "Default Light";
+/// gpui-component has its own "Default Dark" and "Default Light", so these names must differ.
+pub const DEFAULT_DARK: &str = "S4MM Dark";
+pub const DEFAULT_LIGHT: &str = "S4MM Light";
 
 /// Fira Code is bundled; the rest are fallbacks.
 const MONO_FONTS: &[&str] = &[
@@ -34,7 +35,6 @@ const FONTS_BUNDLED: [&[u8]; 8] = [
 	include_bytes!("../assets/fonts/FiraCode-Bold.ttf"),
 ];
 
-/// A color scheme as the scheme picker shows it.
 pub struct Scheme {
 	pub name: String,
 	pub dark: bool,
@@ -44,7 +44,6 @@ pub struct Scheme {
 	pub accent: Hsla,
 }
 
-/// Every bundled scheme, in the order of the themes file.
 pub fn schemes() -> &'static [Scheme] {
 	static SCHEMES: OnceLock<Vec<Scheme>> = OnceLock::new();
 	SCHEMES.get_or_init(|| {
@@ -85,7 +84,6 @@ pub fn install(cx: &mut App) {
 	}
 }
 
-/// The theme mode and the dark and light schemes from the settings.
 pub fn apply(settings: &Settings, window: &mut Window, cx: &mut App) {
 	let pick = |name: &str, fallback: &str| {
 		let themes = ThemeRegistry::global(cx).themes();
@@ -132,7 +130,6 @@ fn apply_fonts(cx: &mut App) {
 	});
 }
 
-/// Logs, paths, file names.
 pub trait Mono: Styled + Sized {
 	fn mono(self, cx: &App) -> Self {
 		self.font_family(cx.theme().mono_font_family.clone())
