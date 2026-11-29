@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui_kit::*;
+use s4mm_core::conflicts::Report as ConflictReport;
 use s4mm_core::engine::{RequestId, TaskId, TaskSnapshot, TaskState};
 use s4mm_core::maintenance::{Action as GameAction, GameState};
 use s4mm_core::mods::ModList;
@@ -66,6 +67,14 @@ pub struct TaskFinished {
 	pub took: Duration,
 }
 
+/// The last conflict check; a new check keeps the old result on screen until it ends.
+pub enum Conflicts {
+	NotChecked,
+	Checking,
+	Ready(Arc<ConflictReport>),
+	Failed(String),
+}
+
 /// The scan of the current game's Mods folder.
 pub enum Mods {
 	None,
@@ -84,6 +93,8 @@ pub struct Model {
 	pub mods: Mods,
 	pub profiles: Option<Arc<GameProfiles>>,
 	pub game_state: Option<Arc<GameState>>,
+	pub conflicts: Conflicts,
+	conflicts_request: Option<RequestId>,
 	/// The version the game had before an update noticed at start; cleared once seen.
 	pub updated_from: Option<String>,
 	scan_request: Option<RequestId>,
@@ -110,6 +121,8 @@ impl Model {
 			mods: Mods::None,
 			profiles: None,
 			game_state: None,
+			conflicts: Conflicts::NotChecked,
+			conflicts_request: None,
 			updated_from: None,
 			scan_request: None,
 			scanning: false,
@@ -131,6 +144,8 @@ impl Model {
 			self.mods = Mods::None;
 			self.profiles = None;
 			self.game_state = None;
+			self.conflicts = Conflicts::NotChecked;
+			self.conflicts_request = None;
 			self.updated_from = None;
 		}
 		self.game = game;
@@ -223,6 +238,23 @@ impl Model {
 				cx,
 			);
 		}
+	}
+
+	pub fn find_conflicts(&mut self, cx: &mut Context<Self>) {
+		let Some(mods_dir) = self.game.as_ref().map(Game::mods_dir) else {
+			return;
+		};
+		let request = self.request_id();
+		self.conflicts_request = Some(request);
+		if !matches!(self.conflicts, Conflicts::Ready(_)) {
+			self.conflicts = Conflicts::Checking;
+		}
+		self.send(Command::FindConflicts { request, mods_dir });
+		cx.notify();
+	}
+
+	pub fn checking_conflicts(&self) -> bool {
+		self.conflicts_request.is_some()
 	}
 
 	pub fn game_action(&mut self, action: GameAction) {
@@ -332,6 +364,20 @@ impl Model {
 					self.mods = match result {
 						Ok(list) => Mods::Ready(list),
 						Err(error) => Mods::Failed(error),
+					};
+					// A shown result would go stale after the files changed.
+					if matches!(self.conflicts, Conflicts::Ready(_)) {
+						self.find_conflicts(cx);
+					}
+					cx.notify();
+				}
+			}
+			Event::Conflicts { request, result } => {
+				if self.conflicts_request == Some(request) {
+					self.conflicts_request = None;
+					self.conflicts = match result {
+						Ok(report) => Conflicts::Ready(report),
+						Err(error) => Conflicts::Failed(error),
 					};
 					cx.notify();
 				}

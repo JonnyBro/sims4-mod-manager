@@ -38,6 +38,11 @@ pub enum Command {
 	RestoreResourceCfg {
 		mods_dir: PathBuf,
 	},
+	/// Reads the folder again and compares the files; answered with [`Event::Conflicts`].
+	FindConflicts {
+		request: RequestId,
+		mods_dir: PathBuf,
+	},
 	/// Answered with [`Event::GameState`].
 	Game {
 		user_dir: PathBuf,
@@ -69,6 +74,10 @@ pub enum Event {
 	ModsScanned {
 		request: RequestId,
 		result: Result<Arc<ModList>, String>,
+	},
+	Conflicts {
+		request: RequestId,
+		result: Result<Arc<crate::conflicts::Report>, String>,
 	},
 	GameState {
 		user_dir: PathBuf,

@@ -9,6 +9,7 @@ Native Linux mod manager for The Sims 4. Works with the game under Proton.
 - Installs from .zip, .7z and .rar archives (archives inside them too), folders and single files: drop them on the window or use Install.
 - Turns mods off and on by adding or removing `.disabled`, moves files that sit too deep, sends files to the trash and restores Resource.cfg.
 - Profiles: named sets of turned-off mods for each game.
+- The Conflicts page: two versions of one script mod, identical files, and packages that replace the same resources.
 - The Game page: the mods switches from Options.ini, turning all script mods off or on after an update, clearing the cache, and the game's last error reports with the mods named in them.
 
 ## Installing
@@ -35,5 +36,6 @@ cargo test
 - `sims4-mod-manager games`: found game folders, the current one first.
 - `sims4-mod-manager list [folder] [--problems]`: mods of the current game, or of the folder given.
 - `sims4-mod-manager install <files...>`: installs into the current game.
+- `sims4-mod-manager conflicts [--all]`: script packages in several files, identical files and packages that share resources.
 - `sims4-mod-manager profile [switch|create <name>]`: lists the profiles, or switches to or creates one.
 - `sims4-mod-manager <files...>`: opens the window and installs the files there.

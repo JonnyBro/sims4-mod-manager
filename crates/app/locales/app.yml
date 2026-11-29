@@ -473,3 +473,84 @@ mods.game_scripts_off:
 mods.game_mods_on:
   en: "Turn Mods On in the Game"
   ru: "Включить моды в игре"
+page.conflicts:
+  en: "Conflicts"
+  ru: "Конфликты"
+conflicts.subtitle:
+  en: "Mods that replace the same game resources, copies of one file, and two versions of one script mod"
+  ru: "Моды, которые заменяют одни и те же ресурсы игры, копии одного файла и две версии одного скриптового мода"
+conflicts.check:
+  en: "Check"
+  ru: "Проверить"
+conflicts.show_same:
+  en: "Show likely identical copies"
+  ru: "Показывать вероятные копии"
+conflicts.show_same_folder:
+  en: "Show overlaps inside one folder"
+  ru: "Показывать пересечения внутри одной папки"
+conflicts.hidden_folder:
+  en: "Hidden because all files are in one folder, usually parts or variants of one mod: %{n}."
+  ru: "Скрыто, потому что все файлы лежат в одной папке, обычно это части или варианты одного мода: %{n}."
+conflicts.not_checked:
+  en: "Press Check to compare the turned-on mods. It reads every package index and takes a few seconds."
+  ru: "Нажмите Проверить, чтобы сравнить включённые моды. Менеджер прочитает индекс каждого пакета, это займёт несколько секунд."
+conflicts.checking:
+  en: "Comparing mods..."
+  ru: "Сравнение модов..."
+conflicts.none:
+  en: "No conflicts between the turned-on mods."
+  ru: "Конфликтов между включёнными модами нет."
+conflicts.scripts:
+  en: "One script package in several files"
+  ru: "Один скриптовый пакет в нескольких файлах"
+conflicts.scripts_hint:
+  en: "Usually an old and a new version of the same mod. The game loads only one of them, and not always the newer. Keep one file."
+  ru: "Обычно это старая и новая версии одного мода. Игра загрузит только одну из них, и не обязательно новую. Оставьте один файл."
+conflicts.module:
+  en: "Package %{module}"
+  ru: "Пакет %{module}"
+conflicts.duplicates:
+  en: "Identical files"
+  ru: "Одинаковые файлы"
+conflicts.duplicates_hint:
+  en: "The same file installed more than once. Any one copy is enough."
+  ru: "Один и тот же файл установлен несколько раз. Достаточно любой одной копии."
+conflicts.copies:
+  en: "%{n} copies, %{size} each"
+  ru: "Копий: %{n}, по %{size}"
+conflicts.overlaps:
+  en: "Shared resources"
+  ru: "Общие ресурсы"
+conflicts.overlaps_hint:
+  en: "These packages contain the same resources, and the game loads only one version of each. Often harmless, like two sets that ship the same texture; worth a look when a mod seems not to work."
+  ru: "В этих пакетах есть одни и те же ресурсы, и игра загрузит только одну версию каждого. Часто это безобидно, например два набора с одной и той же текстурой. Стоит проверить, если мод будто не работает."
+conflicts.hidden_same:
+  en: "Hidden because the copies are most likely the same: %{n}."
+  ru: "Скрыто, потому что копии скорее всего одинаковые: %{n}."
+conflicts.shared:
+  en: "Shared resources: %{n} (%{types})"
+  ru: "Общих ресурсов: %{n} (%{types})"
+conflicts.same_size:
+  en: "Probably the same copy."
+  ru: "Скорее всего одна и та же копия."
+conflicts.more:
+  en: "And %{n} more."
+  ru: "И ещё %{n}."
+conflicts.turn_off:
+  en: "Turn Off"
+  ru: "Выключить"
+conflicts.trash:
+  en: "Move to Trash"
+  ru: "В корзину"
+cli.conflict_script:
+  en: "Script package %{module} in several files:"
+  ru: "Скриптовый пакет %{module} в нескольких файлах:"
+cli.conflict_copies:
+  en: "%{n} identical files:"
+  ru: "Одинаковых файлов: %{n}"
+cli.conflict_shared:
+  en: "Shared resources: %{n}"
+  ru: "Общих ресурсов: %{n}"
+cli.conflict_summary:
+  en: "Script clashes: %{scripts}, identical files: %{copies}, shared resources: %{shared}, hidden as likely copies or inside one folder: %{hidden} (show them with --all)."
+  ru: "Конфликтов скриптов: %{scripts}, одинаковых файлов: %{copies}, общих ресурсов: %{shared}, скрыто как вероятные копии или внутри одной папки: %{hidden} (показать: --all)."

@@ -1,6 +1,7 @@
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::notification::Notification;
+use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::{ActiveTheme, Sizable, WindowExt, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
@@ -303,9 +304,7 @@ impl Render for SettingsView {
 		let desktop = self.desktop_buttons(cx);
 		let section = |title: String| div().pt_2().font_weight(FontWeight::SEMIBOLD).child(title);
 		v_flex()
-			.id("settings")
 			.size_full()
-			.overflow_y_scroll()
 			.p_5()
 			.gap_4()
 			.child(page_header(t!("page.settings").into_owned(), None, cx))
@@ -345,6 +344,7 @@ impl Render for SettingsView {
 			))
 			.child(field(t!("set.desktop").into_owned(), desktop, cx))
 			.child(hint(t!("set.desktop_hint"), cx))
+			.overflow_y_scrollbar()
 	}
 }
 

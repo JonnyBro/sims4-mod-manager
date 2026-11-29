@@ -40,6 +40,12 @@ pub enum Command {
 		#[command(subcommand)]
 		action: Option<ProfileCommand>,
 	},
+	/// Turned-on mods of the current game that clash with each other.
+	Conflicts {
+		/// Also list overlaps whose copies are most likely the same, and those inside one folder.
+		#[arg(long)]
+		all: bool,
+	},
 	/// Installs archives, folders or mod files into the current game.
 	Install {
 		#[arg(required = true)]
@@ -65,6 +71,7 @@ pub fn run(command: Command) -> ExitCode {
 		Command::Games => games(&settings),
 		Command::List { folder, problems } => list(&settings, folder, problems),
 		Command::Install { sources } => install(&settings, &sources),
+		Command::Conflicts { all } => conflicts(&settings, all),
 		Command::Profile { action } => match paths {
 			Ok(paths) => profile(&paths, &settings, action),
 			Err(e) => {
@@ -108,6 +115,56 @@ fn profile(paths: &AppPaths, settings: &Settings, action: Option<ProfileCommand>
 			ExitCode::FAILURE
 		}
 	}
+}
+
+fn conflicts(settings: &Settings, all: bool) -> ExitCode {
+	let Some(game) = Games::scan(settings).current(settings.current_game.as_deref()) else {
+		eprintln!("{}", t!("cli.no_games"));
+		return ExitCode::FAILURE;
+	};
+	let mods_dir = game.mods_dir();
+	let list = match s4mm_core::mods::scan(&mods_dir) {
+		Ok(list) => list,
+		Err(e) => {
+			eprintln!("{}: {e}", mods_dir.display());
+			return ExitCode::FAILURE;
+		}
+	};
+	let report = s4mm_core::conflicts::find(&mods_dir, &list);
+	for clash in &report.scripts {
+		println!("{}", t!("cli.conflict_script", module = clash.module));
+		for file in &clash.files {
+			println!("    {}", file.display());
+		}
+	}
+	for dupe in &report.duplicates {
+		println!("{}", t!("cli.conflict_copies", n = dupe.files.len()));
+		for file in &dupe.files {
+			println!("    {}", file.display());
+		}
+	}
+	let mut hidden = 0;
+	for overlap in &report.overlaps {
+		if (overlap.same_size || overlap.same_folder) && !all {
+			hidden += 1;
+			continue;
+		}
+		println!("{}", t!("cli.conflict_shared", n = overlap.resources));
+		for file in &overlap.files {
+			println!("    {}", file.display());
+		}
+	}
+	println!(
+		"{}",
+		t!(
+			"cli.conflict_summary",
+			scripts = report.scripts.len(),
+			copies = report.duplicates.len(),
+			shared = report.overlaps.len() - hidden,
+			hidden = hidden
+		)
+	);
+	ExitCode::SUCCESS
 }
 
 fn install(settings: &Settings, sources: &[PathBuf]) -> ExitCode {

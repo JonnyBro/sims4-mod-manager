@@ -7,6 +7,7 @@ use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::dialog::DialogFooter;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
+use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::table::{DataTable, TableEvent, TableState};
 use gpui_kit::component::{
 	ActiveTheme, Disableable, Icon, IconName, Sizable, Size, WindowExt, h_flex, v_flex,
@@ -387,9 +388,7 @@ impl ModsView {
 		let theme = cx.theme().clone();
 		Some(
 			v_flex()
-				.id("mod-problems")
 				.max_h(px(160.))
-				.overflow_y_scroll()
 				.gap_1()
 				.p_3()
 				.rounded(theme.radius)
@@ -406,6 +405,7 @@ impl ModsView {
 						.child(div().mono(cx).text_sm().child(path))
 						.child(div().text_sm().text_color(theme.warning).child(text))
 				}))
+				.overflow_y_scrollbar()
 				.into_any_element(),
 		)
 	}
@@ -560,7 +560,7 @@ impl Render for ModsView {
 			.read(cx)
 			.game
 			.as_ref()
-			.map(|g| g.mods_dir().display().to_string());
+			.map(crate::shell::short_mods_dir);
 		v_flex()
 			.size_full()
 			.p_5()

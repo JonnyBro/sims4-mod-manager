@@ -23,6 +23,7 @@ icon_assets!(
 		Package,
 		Plus,
 		RefreshCw,
+		Swords,
 		Trash
 	]
 );
@@ -49,6 +50,7 @@ impl AssetSource for AppAssets {
 #[derive(Clone, Copy)]
 pub enum AppIcon {
 	Mods,
+	Conflicts,
 	Game,
 	Download,
 	Tasks,
@@ -59,6 +61,7 @@ impl AppIcon {
 	fn name(self) -> IconName {
 		match self {
 			Self::Mods => IconName::Package,
+			Self::Conflicts => IconName::Swords,
 			Self::Game => IconName::Gamepad2,
 			Self::Download => IconName::Download,
 			Self::Tasks => IconName::ListTodo,

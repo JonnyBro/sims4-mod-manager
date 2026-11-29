@@ -2,6 +2,7 @@ use std::path::PathBuf;
 
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::dialog::DialogFooter;
+use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::{ActiveTheme, Disableable, Sizable, WindowExt, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
@@ -436,9 +437,7 @@ impl Render for GameView {
 			None => game.user_dir.display().to_string(),
 		};
 		v_flex()
-			.id("game-page")
 			.size_full()
-			.overflow_y_scroll()
 			.p_5()
 			.gap_4()
 			.child(
@@ -467,6 +466,7 @@ impl Render for GameView {
 			.child(self.cache(cx))
 			.child(Self::section(t!("game.reports").into_owned()))
 			.child(self.reports(cx))
+			.overflow_y_scrollbar()
 			.into_any_element()
 	}
 }

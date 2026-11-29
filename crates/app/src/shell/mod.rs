@@ -27,7 +27,9 @@ use s4mm_core::{AppPaths, Command, Engine, Event, Settings};
 use crate::icons::AppIcon;
 use crate::model::{EngineEvent, Model, TaskFinished};
 use crate::theme::Mono;
-use crate::views::{game::GameView, mods::ModsView, settings::SettingsView};
+use crate::views::{
+	conflicts::ConflictsView, game::GameView, mods::ModsView, settings::SettingsView,
+};
 use tasks::TasksPanel;
 
 pub const APP_NAME: &str = "The Sims 4 Mod Manager Linux";
@@ -39,16 +41,18 @@ const NOTIFICATION_TAG: &str = "sims4-mod-manager-tasks";
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Page {
 	Mods,
+	Conflicts,
 	Game,
 	Settings,
 }
 
 impl Page {
-	const MAIN: [Self; 2] = [Self::Mods, Self::Game];
+	const MAIN: [Self; 3] = [Self::Mods, Self::Conflicts, Self::Game];
 
 	fn label(self) -> String {
 		match self {
 			Self::Mods => t!("page.mods"),
+			Self::Conflicts => t!("page.conflicts"),
 			Self::Game => t!("page.game"),
 			Self::Settings => t!("page.settings"),
 		}
@@ -58,6 +62,7 @@ impl Page {
 	fn icon(self) -> AppIcon {
 		match self {
 			Self::Mods => AppIcon::Mods,
+			Self::Conflicts => AppIcon::Conflicts,
 			Self::Game => AppIcon::Game,
 			Self::Settings => AppIcon::Settings,
 		}
@@ -66,6 +71,7 @@ impl Page {
 	fn key(self) -> &'static str {
 		match self {
 			Self::Mods => "mods",
+			Self::Conflicts => "conflicts",
 			Self::Game => "game",
 			Self::Settings => "settings",
 		}
@@ -91,6 +97,7 @@ pub struct Shell {
 	model: Entity<Model>,
 	page: Page,
 	mods: Entity<ModsView>,
+	conflicts: Entity<ConflictsView>,
 	game: Entity<GameView>,
 	settings: Entity<SettingsView>,
 	tasks: Entity<TasksPanel>,
@@ -207,6 +214,7 @@ impl Shell {
 		let page = Page::from_key(&model.read(cx).ui.page).unwrap_or(Page::Mods);
 		let mut shell = Self {
 			mods: cx.new(|cx| ModsView::new(model.clone(), window, cx)),
+			conflicts: cx.new(|cx| ConflictsView::new(model.clone(), cx)),
 			game: cx.new(|cx| GameView::new(model.clone(), cx)),
 			settings: cx.new(|cx| SettingsView::new(model.clone(), cx)),
 			tasks: cx.new(|cx| TasksPanel::new(model.clone(), cx)),
@@ -431,8 +439,8 @@ impl Shell {
 			.on_click(cx.listener(move |this, _, _, cx| this.set_page(page, cx)))
 	}
 
-	/// The game every page works with, and a menu to switch it.
-	fn game_switcher(&self, cx: &mut Context<Self>) -> impl IntoElement {
+	/// The game every page works with, and a menu to switch it when there is more than one.
+	fn game_switcher(&self, cx: &mut Context<Self>) -> AnyElement {
 		let model = self.model.read(cx);
 		let theme = cx.theme();
 		let subtitle = match &model.game {
@@ -441,57 +449,59 @@ impl Shell {
 			None => t!("game.not_found").into_owned(),
 		};
 		let games = model.games.found.clone();
+		let several = games.len() > 1;
 		let current = model.game.as_ref().map(|g| g.user_dir.clone());
 		let model = self.model.downgrade();
-		SidebarHeader::new()
-			.w_full()
-			.child(
-				h_flex()
-					.w_full()
-					.gap_2()
-					.child(
-						Icon::from(AppIcon::Mods)
-							.text_color(theme.primary)
-							.flex_shrink_0(),
-					)
-					.child(
-						v_flex()
-							.flex_1()
-							.min_w_0()
-							.child(div().truncate().font_semibold().child("The Sims 4"))
-							.child(
-								div()
-									.text_xs()
-									.text_color(theme.muted_foreground)
-									.truncate()
-									.child(subtitle),
-							),
-					)
-					.child(
+		let header = SidebarHeader::new().w_full().child(
+			h_flex()
+				.w_full()
+				.gap_2()
+				.child(
+					Icon::from(AppIcon::Mods)
+						.text_color(theme.primary)
+						.flex_shrink_0(),
+				)
+				.child(
+					v_flex()
+						.flex_1()
+						.min_w_0()
+						.child(div().truncate().font_semibold().child("The Sims 4"))
+						.child(
+							div()
+								.text_xs()
+								.text_color(theme.muted_foreground)
+								.truncate()
+								.child(subtitle),
+						),
+				)
+				.when(several, |this| {
+					this.child(
 						Icon::new(IconName::ChevronsUpDown)
 							.small()
 							.text_color(theme.muted_foreground),
-					),
-			)
+					)
+				}),
+		);
+		if !several {
+			return header.into_any_element();
+		}
+		header
 			.dropdown_menu(move |mut menu, _, _| {
 				for game in &games {
 					let model = model.clone();
 					let chosen = game.clone();
 					menu = menu.item(
-						PopupMenuItem::new(format!(
-							"{} ({})",
-							source_label(game),
-							game.user_dir.display()
-						))
-						.checked(current.as_ref() == Some(&game.user_dir))
-						.on_click(move |_, _, cx| {
-							let chosen = chosen.clone();
-							let _ = model.update(cx, |m, cx| m.set_game(Some(chosen), cx));
-						}),
+						PopupMenuItem::new(format!("{}, {}", source_label(game), location(game)))
+							.checked(current.as_ref() == Some(&game.user_dir))
+							.on_click(move |_, _, cx| {
+								let chosen = chosen.clone();
+								let _ = model.update(cx, |m, cx| m.set_game(Some(chosen), cx));
+							}),
 					);
 				}
 				menu
 			})
+			.into_any_element()
 	}
 
 	fn sidebar(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -542,6 +552,31 @@ impl Shell {
 	}
 }
 
+/// The library or prefix the game was found in; the user folder deep inside it is the same everywhere.
+pub fn location(game: &s4mm_core::Game) -> String {
+	let path = match &game.source {
+		Source::Steam { library } => library.display().to_string(),
+		Source::Wine { prefix } => prefix.display().to_string(),
+		Source::Custom => game.user_dir.display().to_string(),
+	};
+	crate::widgets::shorten_middle(&path, 60)
+}
+
+/// The Mods folder with the long part inside a library or prefix left out.
+pub fn short_mods_dir(game: &s4mm_core::Game) -> String {
+	let root = match &game.source {
+		Source::Steam { library } => library,
+		Source::Wine { prefix } => prefix,
+		Source::Custom => return game.mods_dir().display().to_string(),
+	};
+	let folder = game
+		.user_dir
+		.file_name()
+		.map(|n| n.to_string_lossy().into_owned())
+		.unwrap_or_default();
+	format!("{}/.../{folder}/Mods", root.display())
+}
+
 /// Where the game was found and its version.
 pub fn source_label(game: &s4mm_core::Game) -> String {
 	let source = match &game.source {
@@ -559,6 +594,7 @@ impl Render for Shell {
 	fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
 		let content = match self.page {
 			Page::Mods => self.mods.clone().into_any_element(),
+			Page::Conflicts => self.conflicts.clone().into_any_element(),
 			Page::Game => self.game.clone().into_any_element(),
 			Page::Settings => self.settings.clone().into_any_element(),
 		};

@@ -13,8 +13,18 @@ pub struct UiState {
 	pub page: String,
 	pub tasks_open: bool,
 	pub mods: ModsPrefs,
+	pub conflicts: ConflictsPrefs,
 	/// Column widths per table, see `views::columns`.
 	pub columns: BTreeMap<String, Vec<f32>>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ConflictsPrefs {
+	/// Also list overlaps whose copies are most likely the same.
+	pub show_same: bool,
+	/// Also list overlaps between files of one folder.
+	pub show_same_folder: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -30,6 +40,7 @@ impl Default for UiState {
 			page: String::new(),
 			tasks_open: true,
 			mods: ModsPrefs::default(),
+			conflicts: ConflictsPrefs::default(),
 			columns: BTreeMap::new(),
 		}
 	}

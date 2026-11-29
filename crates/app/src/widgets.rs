@@ -22,6 +22,7 @@ pub fn page_header(title: String, subtitle: Option<String>, cx: &App) -> Div {
 				div()
 					.text_sm()
 					.text_color(cx.theme().muted_foreground)
+					.truncate()
 					.child(subtitle),
 			)
 		})
@@ -194,6 +195,18 @@ pub fn pick_folder<V: 'static>(
 	.detach();
 }
 
+/// Cuts the middle out of a long text, keeping both ends.
+pub fn shorten_middle(text: &str, max: usize) -> String {
+	let chars: Vec<char> = text.chars().collect();
+	if chars.len() <= max || max < 8 {
+		return text.to_owned();
+	}
+	let keep = max - 3;
+	let head: String = chars[..keep / 2].iter().collect();
+	let tail: String = chars[chars.len() - (keep - keep / 2)..].iter().collect();
+	format!("{head}...{tail}")
+}
+
 pub fn file_name(path: &Path) -> String {
 	path.file_name()
 		.map(|n| n.to_string_lossy().into_owned())
@@ -237,6 +250,12 @@ mod tests {
 			file_uri(Path::new("/a b/Kritical´s, x.package")),
 			"file:///a%20b/Kritical%C2%B4s%2C%20x.package"
 		);
+	}
+
+	#[test]
+	fn shortens() {
+		assert_eq!(shorten_middle("abcdefghijklmnop", 11), "abcd...mnop");
+		assert_eq!(shorten_middle("short", 11), "short");
 	}
 
 	#[test]

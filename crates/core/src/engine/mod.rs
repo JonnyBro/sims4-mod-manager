@@ -222,6 +222,17 @@ async fn run(
 					sink.emit(Event::FilesChanged { errors });
 				});
 			}
+			Command::FindConflicts { request, mods_dir } => {
+				let sink = context.sink.clone();
+				tokio::task::spawn_blocking(move || {
+					let result = crate::mods::scan(&mods_dir)
+						.map(|list| Arc::new(crate::conflicts::find(&mods_dir, &list)))
+						.map_err(|e| {
+							t!("err.io", path = mods_dir.display(), source = e).into_owned()
+						});
+					sink.emit(Event::Conflicts { request, result });
+				});
+			}
 			Command::Game { user_dir, action } => {
 				let sink = context.sink.clone();
 				tokio::task::spawn_blocking(move || {

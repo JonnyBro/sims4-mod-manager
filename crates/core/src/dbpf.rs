@@ -36,7 +36,20 @@ pub struct ResourceKey {
 	pub instance: u64,
 }
 
+/// One resource as the index lists it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Entry {
+	pub key: ResourceKey,
+	/// Bytes in the file, compressed or not.
+	pub size: u32,
+	pub uncompressed: u32,
+}
+
 pub fn read_index(path: &Path) -> Result<Vec<ResourceKey>, Error> {
+	Ok(read_entries(path)?.into_iter().map(|e| e.key).collect())
+}
+
+pub fn read_entries(path: &Path) -> Result<Vec<Entry>, Error> {
 	let mut file = std::fs::File::open(path)?;
 	let mut header = [0u8; HEADER_SIZE];
 	file.read_exact(&mut header).map_err(|e| match e.kind() {
@@ -68,7 +81,7 @@ pub fn read_index(path: &Path) -> Result<Vec<ResourceKey>, Error> {
 	parse_index(&index, count)
 }
 
-fn parse_index(data: &[u8], count: u32) -> Result<Vec<ResourceKey>, Error> {
+fn parse_index(data: &[u8], count: u32) -> Result<Vec<Entry>, Error> {
 	let mut reader = Reader { data, at: 0 };
 	let flags = reader.u32()?;
 	// Set bits mean the field is stored once here instead of in every entry.
@@ -90,15 +103,19 @@ fn parse_index(data: &[u8], count: u32) -> Result<Vec<ResourceKey>, Error> {
 		let instance_low = reader.u32()?;
 		let _position = reader.u32()?;
 		let size = reader.u32()?;
-		let _uncompressed = reader.u32()?;
+		let uncompressed = reader.u32()?;
 		// The top bit of the size says a compression type and a flag follow.
 		if size & 0x8000_0000 != 0 {
 			reader.u32()?;
 		}
-		keys.push(ResourceKey {
-			type_id,
-			group,
-			instance: (u64::from(instance_high) << 32) | u64::from(instance_low),
+		keys.push(Entry {
+			key: ResourceKey {
+				type_id,
+				group,
+				instance: (u64::from(instance_high) << 32) | u64::from(instance_low),
+			},
+			size: size & 0x7FFF_FFFF,
+			uncompressed,
 		});
 	}
 	Ok(keys)
@@ -179,7 +196,11 @@ pub(crate) mod tests {
 		for value in [0b011u32, types::CAS_PART, 5, 0, 1, 0, 10, 10] {
 			index.extend_from_slice(&value.to_le_bytes());
 		}
-		let keys = parse_index(&index, 1).unwrap();
+		let keys: Vec<ResourceKey> = parse_index(&index, 1)
+			.unwrap()
+			.into_iter()
+			.map(|e| e.key)
+			.collect();
 		assert_eq!(
 			keys,
 			[ResourceKey {
