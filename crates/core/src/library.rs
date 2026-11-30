@@ -1064,6 +1064,8 @@ pub enum Action {
 		source: Option<Source>,
 		version: String,
 	},
+	/// Many at once, so Mods is laid out once.
+	SetSources(Vec<(String, Source, String)>),
 	Profile(crate::profiles::Action),
 }
 
@@ -1158,6 +1160,9 @@ fn apply(
 			source,
 			version,
 		} => library.set_source(&id, source, version),
+		Action::SetSources(list) => list
+			.into_iter()
+			.try_for_each(|(id, source, version)| library.set_source(&id, Some(source), version)),
 		Action::Profile(action) => match action {
 			crate::profiles::Action::Load => Ok(()),
 			crate::profiles::Action::Switch(name) => library.switch_profile(&name),
@@ -1238,7 +1243,7 @@ pub fn install_any(
 		library
 			.mods
 			.iter()
-			.find(|m| m.source.as_ref().is_some_and(|s| same_site_mod(s, source)))
+			.find(|m| m.source.as_ref().is_some_and(|s| s.same_mod(source)))
 			.map(|m| m.id.clone())
 	});
 	let (id, report) = library
@@ -1259,10 +1264,4 @@ pub fn install_any(
 		log(error.clone());
 	}
 	Ok(report)
-}
-
-fn same_site_mod(a: &Source, b: &Source) -> bool {
-	match (a, b) {
-		(Source::Curseforge { mod_id: a, .. }, Source::Curseforge { mod_id: b, .. }) => a == b,
-	}
 }

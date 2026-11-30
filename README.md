@@ -10,7 +10,7 @@ Native Linux mod manager for The Sims 4. Works with the game under Proton.
 - A mod library: mods live in `Mods Library` inside the game folder and are laid out into Mods as copies that share data (reflink on btrfs and XFS), hard links or symbolic links. Each mod has an order (later wins), a source and a version; turning a mod off takes its files out of Mods. Files the manager does not own, like configs that mods write, are never touched. Everything can be put back into plain folders.
 - Without a library, turns mods off and on by adding or removing `.disabled`, moves files that sit too deep, sends files to the trash and restores Resource.cfg.
 - Profiles: named sets of turned-off mods for each game.
-- CurseForge: search, install in one click, and update checks for mods installed from there. Needs an API key: built in with `S4MM_CURSEFORGE_KEY` at build time, or entered in the settings.
+- CurseForge: search, install in one click, and update checks for mods installed from there. When the author allows downloads only on the website, the browser opens the file's page and the manager installs the file once it shows up in the downloads folder with the right checksum, the same way Prism Launcher handles it. Library mods can be found on CurseForge by their files' fingerprints, which also tells the installed version. Needs an API key: built in with `S4MM_CURSEFORGE_KEY` at build time, or entered in the settings.
 - The Conflicts page: two versions of one script mod, identical files, and packages that replace the same resources.
 - The Game page: the mods switches from Options.ini, turning all script mods off or on after an update, clearing the cache, and the game's last error reports with the mods named in them.
 

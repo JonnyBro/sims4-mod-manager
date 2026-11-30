@@ -275,6 +275,11 @@ fn is_junk(path: &Path) -> bool {
 }
 
 /// Replaces every archive under `dir` with a folder of its contents.
+/// Unpacks every archive inside `dir` in place, as [`install`] does for nested ones.
+pub fn unpack_archives(dir: &Path, log: &mut dyn FnMut(String)) -> Result<(), Error> {
+	open_nested(dir, 1, log)
+}
+
 fn open_nested(dir: &Path, level: usize, log: &mut dyn FnMut(String)) -> Result<(), Error> {
 	if level > MAX_NESTING {
 		return Ok(());

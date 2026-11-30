@@ -33,6 +33,7 @@ pub struct ModsView {
 	search: Entity<InputState>,
 	/// The name field of the profile dialogs.
 	profile_name: Entity<InputState>,
+	link_input: Entity<InputState>,
 	table: Entity<TableState<ModsTable>>,
 	library: Entity<LibraryPanel>,
 	/// The list the table shows, to refill it only when a new scan arrives.
@@ -46,6 +47,8 @@ impl ModsView {
 		let search = widgets::new_input("", t!("mods.search").into_owned(), window, cx);
 		let profile_name =
 			widgets::new_input("", t!("profile.name_placeholder").into_owned(), window, cx);
+		let link_input =
+			widgets::new_input("", t!("mods.link_placeholder").into_owned(), window, cx);
 		let mut delegate = ModsTable::default();
 		delegate.set_model(model.downgrade());
 		let (table, widths) = new_table(delegate, &model, window, cx);
@@ -88,6 +91,7 @@ impl ModsView {
 			model,
 			search,
 			profile_name,
+			link_input,
 			table,
 			library,
 			shown: None,
@@ -356,6 +360,15 @@ impl ModsView {
 					})),
 			)
 			.child(
+				Button::new("mods-link")
+					.icon(Icon::new(gpui_kit::assets::IconName::Link))
+					.label(t!("mods.install_link"))
+					.small()
+					.outline()
+					.disabled(!has_game)
+					.on_click(cx.listener(|this, _, window, cx| this.ask_link(window, cx))),
+			)
+			.child(
 				Button::new("mods-refresh")
 					.icon(Icon::new(IconName::RefreshCw))
 					.label(t!("mods.refresh"))
@@ -380,6 +393,23 @@ impl ModsView {
 						}
 					}),
 			)
+	}
+
+	fn ask_link(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+		let model = self.model.clone();
+		widgets::ask_text(
+			&self.link_input,
+			t!("mods.link_title").into_owned(),
+			String::new(),
+			t!("mods.link_install").into_owned(),
+			move |text, cx| {
+				if !text.trim().is_empty() {
+					model.update(cx, |m, _| m.install_link(text, None));
+				}
+			},
+			window,
+			cx,
+		);
 	}
 
 	/// The files under the selected row that the game will not load.

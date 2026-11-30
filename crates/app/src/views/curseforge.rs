@@ -180,6 +180,7 @@ impl CurseForgeView {
 		}
 	}
 
+	/// Downloads itself, or opens the file's page in the browser and waits for the download.
 	fn install(&mut self, item: Mod, cx: &mut Context<Self>) {
 		let Some(key) = self.key(cx) else {
 			return;
@@ -188,11 +189,87 @@ impl CurseForgeView {
 		let Some(game) = &model.game else {
 			return;
 		};
-		model.send(s4mm_core::Command::CfInstall {
+		let user_dir = game.user_dir.clone();
+		if item.downloads_allowed() {
+			model.send(s4mm_core::Command::CfInstall {
+				key,
+				user_dir,
+				item: Box::new(item),
+			});
+			return;
+		}
+		if let Some(file) = item.main_file() {
+			cx.open_url(&item.download_page(file.id));
+		}
+		model.send(s4mm_core::Command::CfWait {
 			key,
-			user_dir: game.user_dir.clone(),
+			user_dir,
 			item: Box::new(item),
 		});
+	}
+
+	fn awaiting(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+		let awaiting = self.model.read(cx).awaiting.clone();
+		if awaiting.is_empty() {
+			return None;
+		}
+		let theme = cx.theme().clone();
+		let dir = self
+			.model
+			.read(cx)
+			.settings
+			.downloads_dir()
+			.map(|d| d.display().to_string())
+			.unwrap_or_default();
+		Some(
+			v_flex()
+				.gap_1()
+				.px_3()
+				.py_2()
+				.rounded(theme.radius)
+				.border_1()
+				.border_color(theme.primary.opacity(0.5))
+				.bg(theme.primary.opacity(0.08))
+				.child(
+					div()
+						.font_weight(FontWeight::SEMIBOLD)
+						.child(t!("cf.awaiting", n = awaiting.len()).into_owned()),
+				)
+				.child(hint(t!("cf.awaiting_hint", dir = dir), cx))
+				.children(awaiting.iter().enumerate().map(|(ix, item)| {
+					let page = item.page.clone();
+					let mod_id = item.mod_id;
+					h_flex()
+						.gap_2()
+						.child(
+							div()
+								.flex_1()
+								.min_w_0()
+								.truncate()
+								.text_sm()
+								.child(format!("{} ({})", item.name, item.file_name)),
+						)
+						.child(
+							Button::new(("await-open", ix))
+								.label(t!("cf.open_again"))
+								.xsmall()
+								.ghost()
+								.on_click(move |_, _, cx| cx.open_url(&page)),
+						)
+						.child(
+							Button::new(("await-cancel", ix))
+								.label(t!("common.cancel"))
+								.xsmall()
+								.ghost()
+								.on_click(cx.listener(move |this, _, _, cx| {
+									this.model
+										.read(cx)
+										.send(s4mm_core::Command::CfCancelWait { mod_id });
+								})),
+						)
+				}))
+				.into_any_element(),
+		)
 	}
 
 	fn record_of(&self, id: u64, cx: &App) -> Option<SiteMod> {
@@ -227,12 +304,14 @@ impl CurseForgeView {
 		let website = item.links.website_url.clone();
 		let date = item.date_modified.get(..10).unwrap_or_default().to_owned();
 		let action = if !item.downloads_allowed() {
-			let url = website.clone();
-			Button::new(("cf-site-only", ix))
-				.label(t!("cf.open_site"))
+			let chosen = item.clone();
+			Button::new(("cf-browser", ix))
+				.label(t!("cf.browser_download"))
+				.tooltip(t!("cf.browser_tooltip"))
 				.small()
 				.outline()
-				.on_click(move |_, _, cx| cx.open_url(&url))
+				.disabled(!has_game)
+				.on_click(cx.listener(move |this, _, _, cx| this.install(chosen.clone(), cx)))
 		} else {
 			let chosen = item.clone();
 			Button::new(("cf-install", ix))
@@ -566,6 +645,7 @@ impl Render for CurseForgeView {
 			.gap_4()
 			.child(header)
 			.child(tabs)
+			.children(self.awaiting(cx))
 			.child(body)
 			.into_any_element()
 	}

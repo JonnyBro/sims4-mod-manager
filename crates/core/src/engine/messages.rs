@@ -59,12 +59,36 @@ pub enum Command {
 		user_dir: PathBuf,
 		item: Box<crate::curseforge::Mod>,
 	},
+	/// Downloads what a file host link points to and installs it; a task, then [`Event::FilesChanged`].
+	InstallLink {
+		user_dir: PathBuf,
+		url: String,
+		/// Which file of a mod site page to take; see [`crate::links::Choice::key`].
+		pick: Option<String>,
+	},
 	/// Ties a library mod to the CurseForge mod behind a link or id; answered with [`Event::Library`].
 	CfLink {
 		key: String,
 		user_dir: PathBuf,
 		id: String,
 		text: String,
+	},
+	/// Waits for the browser to download the mod's main file; answered with [`Event::Awaiting`].
+	CfWait {
+		key: String,
+		user_dir: PathBuf,
+		item: Box<crate::curseforge::Mod>,
+	},
+	CfCancelWait {
+		mod_id: u64,
+	},
+	/// Finds library mods on CurseForge by their files; a task, then [`Event::CfIdentified`].
+	CfIdentify {
+		request: RequestId,
+		key: String,
+		user_dir: PathBuf,
+		/// Library mod ids; `None` means all of them.
+		only: Option<Vec<String>>,
 	},
 	/// Answered with [`Event::InstalledRecords`].
 	LoadInstalled {
@@ -126,6 +150,20 @@ pub enum Event {
 		request: RequestId,
 		result: Result<Arc<Vec<crate::curseforge::Mod>>, String>,
 	},
+	CfIdentified {
+		request: RequestId,
+		result: Result<Arc<Vec<super::curseforge::Suggestion>>, String>,
+	},
+	/// A mod site page has several files; the person picks one and sends
+	/// [`Command::InstallLink`] again with its key.
+	LinkChoices {
+		user_dir: PathBuf,
+		url: String,
+		title: String,
+		choices: Arc<Vec<crate::links::Choice>>,
+	},
+	/// Files the browser should download, waited for in the downloads folder.
+	Awaiting(Arc<Vec<super::browser::Awaited>>),
 	InstalledRecords {
 		user_dir: PathBuf,
 		records: Arc<Vec<crate::installed::Record>>,

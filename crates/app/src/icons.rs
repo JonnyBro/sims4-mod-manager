@@ -9,6 +9,7 @@ icon_assets!(
 	ExtraIcons,
 	[
 		ArrowUp,
+		ChevronDown,
 		ChevronRight,
 		Download,
 		Eye,
@@ -19,10 +20,12 @@ icon_assets!(
 		Gamepad2,
 		Image,
 		Layers,
+		Link,
 		ListTodo,
 		Package,
 		Plus,
 		RefreshCw,
+		Search,
 		Swords,
 		Trash
 	]

@@ -137,6 +137,54 @@ impl SettingsView {
 			.into_any_element()
 	}
 
+	/// The folder the browser saves into, watched for files that must come from a website.
+	fn downloads_row(&self, cx: &mut Context<Self>) -> AnyElement {
+		let settings = &self.model.read(cx).settings;
+		let custom = settings.downloads_dir.is_some();
+		let shown = settings
+			.downloads_dir()
+			.map(|d| d.display().to_string())
+			.unwrap_or_else(|| t!("set.downloads_none").into_owned());
+		h_flex()
+			.gap_2()
+			.child(
+				div()
+					.flex_1()
+					.min_w_0()
+					.truncate()
+					.mono(cx)
+					.text_sm()
+					.child(shown),
+			)
+			.child(
+				Button::new("downloads-pick")
+					.label(t!("set.pick"))
+					.small()
+					.outline()
+					.on_click(cx.listener(|_, _, window, cx| {
+						widgets::pick_folder(window, cx, |this: &mut Self, dir, _, cx| {
+							this.model.update(cx, |m, cx| {
+								m.update_settings(|s| s.downloads_dir = Some(dir), cx)
+							});
+						});
+					})),
+			)
+			.when(custom, |this| {
+				this.child(
+					Button::new("downloads-reset")
+						.label(t!("set.default"))
+						.small()
+						.ghost()
+						.on_click(cx.listener(|this, _, _, cx| {
+							this.model.update(cx, |m, cx| {
+								m.update_settings(|s| s.downloads_dir = None, cx)
+							});
+						})),
+				)
+			})
+			.into_any_element()
+	}
+
 	fn desktop_buttons(&self, cx: &mut Context<Self>) -> AnyElement {
 		let installed = crate::desktop::is_installed();
 		let run = |install: bool| {
@@ -347,6 +395,12 @@ impl Render for SettingsView {
 				cx,
 			))
 			.child(hint(t!("set.game_hint"), cx))
+			.child(field(
+				t!("set.downloads").into_owned(),
+				self.downloads_row(cx),
+				cx,
+			))
+			.child(hint(t!("set.downloads_hint"), cx))
 			.child(section("CurseForge".into()))
 			.child(field(
 				t!("set.cf_key").into_owned(),

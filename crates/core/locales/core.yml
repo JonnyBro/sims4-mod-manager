@@ -146,3 +146,57 @@ lib.blocked:
 cf.not_found:
   en: "Nothing on CurseForge matches %{text}."
   ru: "На CurseForge не нашлось ничего по запросу %{text}."
+cf.no_hash:
+  en: "CurseForge gives no checksum for the file of %{name}, so the download cannot be recognized. Install it by dropping the file on the window."
+  ru: "CurseForge не даёт контрольную сумму файла %{name}, поэтому скачанный файл не узнать. Установите его, перетащив файл на окно."
+cf.from_browser:
+  en: "Downloaded in the browser: %{path}"
+  ru: "Скачано в браузере: %{path}"
+cf.identify_task:
+  en: "Looking for library mods on CurseForge"
+  ru: "Поиск модов библиотеки на CurseForge"
+cf.hashing:
+  en: "Reading %{n} files"
+  ru: "Чтение файлов: %{n}"
+cf.identified:
+  en: "Found on CurseForge: %{n}"
+  ru: "Найдено на CurseForge: %{n}"
+link.not_a_link:
+  en: "This is not a web address: %{text}"
+  ru: "Это не ссылка: %{text}"
+link.unsupported:
+  en: "This kind of link is not supported yet: %{what}"
+  ru: "Такие ссылки пока не поддерживаются: %{what}"
+link.gone:
+  en: "The file is gone: the link is dead or the author removed it."
+  ru: "Файла нет: ссылка не работает или автор его удалил."
+link.not_a_file:
+  en: "%{host} sent a web page instead of the file. The link may need a login, or it does not lead to a download."
+  ru: "%{host} вернул страницу вместо файла. Возможно, нужен вход в аккаунт или ссылка не ведёт на скачивание."
+link.host_error:
+  en: "%{host}: %{error}"
+  ru: "%{host}: %{error}"
+link.drive_folder:
+  en: "Google Drive folders. Download the folder in the browser and drop the zip onto the window."
+  ru: "папки Google Drive. Скачайте папку в браузере и перетащите zip в окно."
+link.drive_private:
+  en: "the file is private, only people the author shared it with can download it"
+  ru: "файл закрыт, скачать его могут только те, кому автор открыл доступ"
+link.mega_quota:
+  en: "the download limit is used up, try again later"
+  ru: "лимит скачивания исчерпан, попробуйте позже"
+link.mega_key:
+  en: "the link has no key or a wrong one. Copy the whole link, with the part after #."
+  ru: "в ссылке нет ключа или он неверный. Скопируйте ссылку целиком, вместе с частью после #."
+link.resolving:
+  en: "Reading the link %{url}"
+  ru: "Разбор ссылки %{url}"
+link.downloading_n:
+  en: "Downloading %{name} (%{n} of %{total})"
+  ru: "Скачивание %{name} (%{n} из %{total})"
+link.downloading_any:
+  en: "Downloading the file"
+  ru: "Скачивание файла"
+link.no_file_link:
+  en: "The page has no link to a file host, so the mod can only be downloaded on the site: %{url}"
+  ru: "На странице нет ссылки на файлообменник, скачать мод можно только на сайте: %{url}"

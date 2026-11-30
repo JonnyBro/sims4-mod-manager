@@ -32,6 +32,16 @@ impl Client {
 		Ok(Self { http })
 	}
 
+	/// Keeps cookies between requests, for hosts that tie a download to an earlier page visit.
+	pub fn with_cookies() -> Result<Self> {
+		let http = reqwest::Client::builder()
+			.user_agent(concat!("sims4-mod-manager/", env!("CARGO_PKG_VERSION")))
+			.cookie_store(true)
+			.build()
+			.map_err(|e| Error::Network(e.to_string()))?;
+		Ok(Self { http })
+	}
+
 	/// `None` on 404.
 	pub async fn fetch_optional(&self, url: &str) -> std::result::Result<Option<Vec<u8>>, String> {
 		let response = self.http.get(url).send().await.map_err(|e| e.to_string())?;
@@ -96,50 +106,172 @@ impl Client {
 		&self,
 		url: &str,
 		file: &Path,
-		mut on_progress: impl FnMut(u64, Option<u64>),
+		on_progress: impl FnMut(u64, Option<u64>),
 		cancel: impl Future<Output = ()>,
 	) -> Result<()> {
+		self.download_to(
+			url,
+			&[],
+			|_| file.to_path_buf(),
+			|_| {},
+			on_progress,
+			cancel,
+		)
+		.await
+		.map(|_| ())
+	}
+
+	/// Like [`Self::download`], with the file picked once the server has named it, and every
+	/// chunk passed through `transform` before it is written.
+	pub async fn download_to(
+		&self,
+		url: &str,
+		headers: &[(&str, &str)],
+		target: impl FnOnce(&Fetched) -> PathBuf,
+		mut transform: impl FnMut(&mut [u8]),
+		mut on_progress: impl FnMut(u64, Option<u64>),
+		cancel: impl Future<Output = ()>,
+	) -> Result<(PathBuf, Fetched)> {
 		use std::io::Write;
 
-		let partial = file.with_extension("partial");
-		let result = async {
-			let mut response = self
-				.http
-				.get(url)
+		let partial: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::default();
+		let remember = |path: &Path| {
+			*partial
+				.lock()
+				.unwrap_or_else(std::sync::PoisonError::into_inner) = Some(path.to_path_buf());
+		};
+		let work = async {
+			let mut request = self.http.get(url);
+			for (name, value) in headers {
+				request = request.header(*name, *value);
+			}
+			let mut response = request
 				.send()
 				.await
-				.and_then(reqwest::Response::error_for_status)
 				.map_err(|e| Error::Network(e.to_string()))?;
+			let status = response.status();
+			if !status.is_success() {
+				return Err(Error::Status(status.as_u16()));
+			}
+			let fetched = Fetched::from_response(&response);
+			let file = target(&fetched);
+			if let Some(parent) = file.parent() {
+				std::fs::create_dir_all(parent).map_err(|_| Error::WriteFailed(file.clone()))?;
+			}
+			let mut temp = file.clone().into_os_string();
+			temp.push(".partial");
+			let temp = PathBuf::from(temp);
+			remember(&temp);
 			let total = response.content_length();
 			let mut out =
-				std::fs::File::create(&partial).map_err(|_| Error::WriteFailed(partial.clone()))?;
+				std::fs::File::create(&temp).map_err(|_| Error::WriteFailed(temp.clone()))?;
 			let mut received = 0;
 			while let Some(chunk) = response
 				.chunk()
 				.await
 				.map_err(|e| Error::Network(e.to_string()))?
 			{
-				out.write_all(&chunk)
-					.map_err(|_| Error::WriteFailed(partial.clone()))?;
-				received += chunk.len() as u64;
+				let mut data = chunk.to_vec();
+				transform(&mut data);
+				out.write_all(&data)
+					.map_err(|_| Error::WriteFailed(temp.clone()))?;
+				received += data.len() as u64;
 				on_progress(received, total);
 			}
-			out.flush()
-				.map_err(|_| Error::WriteFailed(partial.clone()))?;
-			Ok::<(), Error>(())
+			out.flush().map_err(|_| Error::WriteFailed(temp.clone()))?;
+			drop(out);
+			std::fs::rename(&temp, &file).map_err(|_| Error::WriteFailed(file.clone()))?;
+			Ok((file, fetched))
 		};
 		let outcome = tokio::select! {
-			outcome = result => outcome,
+			outcome = work => outcome,
 			() = cancel => Err(Error::Cancelled),
 		};
-		match outcome {
-			Ok(()) => {
-				std::fs::rename(&partial, file).map_err(|_| Error::WriteFailed(file.to_path_buf()))
-			}
-			Err(e) => {
-				let _ = std::fs::remove_file(&partial);
-				Err(e)
-			}
+		if outcome.is_err()
+			&& let Some(temp) = partial
+				.lock()
+				.unwrap_or_else(std::sync::PoisonError::into_inner)
+				.take()
+		{
+			let _ = std::fs::remove_file(temp);
 		}
+		outcome
+	}
+}
+
+/// What the server said about a download before sending it.
+#[derive(Debug, Clone)]
+pub struct Fetched {
+	/// From Content-Disposition, else the last part of the address.
+	pub name: String,
+	/// A web page came instead of a file, such as a login or error page.
+	pub html: bool,
+}
+
+impl Fetched {
+	fn from_response(response: &reqwest::Response) -> Self {
+		let headers = response.headers();
+		let html = headers
+			.get(reqwest::header::CONTENT_TYPE)
+			.and_then(|v| v.to_str().ok())
+			.is_some_and(|v| v.trim_start().starts_with("text/html"));
+		let name = headers
+			.get(reqwest::header::CONTENT_DISPOSITION)
+			.and_then(|v| disposition_name(v.as_bytes()))
+			.or_else(|| {
+				response
+					.url()
+					.path_segments()?
+					.rev()
+					.find(|s| !s.is_empty())
+					.map(crate::links::percent_decode)
+			})
+			.unwrap_or_else(|| "download".to_owned());
+		Self { name, html }
+	}
+}
+
+/// `filename*=UTF-8''...` wins over `filename="..."`.
+fn disposition_name(header: &[u8]) -> Option<String> {
+	let text = String::from_utf8_lossy(header);
+	let mut plain = None;
+	for part in text.split(';') {
+		let Some((key, value)) = part.split_once('=') else {
+			continue;
+		};
+		let value = value.trim();
+		match key.trim().to_ascii_lowercase().as_str() {
+			"filename*" => {
+				let encoded = value.rsplit('\'').next().unwrap_or(value);
+				let name = crate::links::percent_decode(encoded.trim_matches('"'));
+				if !name.is_empty() {
+					return Some(name);
+				}
+			}
+			"filename" => plain = Some(value.trim_matches('"').to_owned()),
+			_ => {}
+		}
+	}
+	plain.filter(|n| !n.is_empty())
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn names_from_disposition() {
+		assert_eq!(
+			disposition_name(b"attachment; filename=\"CROSS Walls (Part2).rar\"").unwrap(),
+			"CROSS Walls (Part2).rar"
+		);
+		assert_eq!(
+			disposition_name(
+				b"attachment; filename=\"a.zip\"; filename*=UTF-8''%D0%9C%D0%BE%D0%B4.zip"
+			)
+			.unwrap(),
+			"\u{41c}\u{43e}\u{434}.zip"
+		);
+		assert_eq!(disposition_name(b"inline"), None);
 	}
 }

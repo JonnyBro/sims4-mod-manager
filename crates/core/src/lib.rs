@@ -12,6 +12,7 @@ pub mod game;
 pub mod install;
 pub mod installed;
 pub mod library;
+pub mod links;
 pub mod maintenance;
 pub mod mods;
 pub mod net;

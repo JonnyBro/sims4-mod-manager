@@ -279,6 +279,20 @@ impl Shell {
 					window.push_notification(Notification::error(error.clone()), cx);
 				}
 			}
+			Event::LinkChoices {
+				user_dir,
+				url,
+				title,
+				choices,
+			} => crate::views::link_choice::open(
+				self.model.clone(),
+				user_dir.clone(),
+				url.clone(),
+				title.clone(),
+				choices.clone(),
+				window,
+				cx,
+			),
 			Event::UpdateAvailable(release) => {
 				if matches!(self.update, Update::None) {
 					self.update = Update::Available(release.clone());

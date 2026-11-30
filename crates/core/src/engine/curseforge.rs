@@ -4,7 +4,7 @@ use std::sync::Arc;
 use rust_i18n::t;
 
 use super::{Context, Event, RequestId, TaskKind, TaskState};
-use crate::curseforge::{Api, Mod, Sort};
+use crate::curseforge::{Api, File, Mod, Sort};
 use crate::installed::{self, Record, Source};
 
 fn api(key: String) -> Result<Api, String> {
@@ -121,6 +121,21 @@ async fn install_inner(
 		.await
 		.map_err(|e| e.to_string())?;
 
+	let result = place(context, task, user_dir, item, &file, &archive, &work_dir).await;
+	let _ = std::fs::remove_dir_all(&work_dir);
+	result
+}
+
+/// Installs a downloaded file of `item` and keeps a record of it.
+async fn place(
+	context: &Context,
+	task: &Arc<super::task::Task>,
+	user_dir: &std::path::Path,
+	item: &Mod,
+	file: &File,
+	archive: &std::path::Path,
+	work_dir: &std::path::Path,
+) -> Result<(), String> {
 	let mods_dir = user_dir.join("Mods");
 	let unpack_dir = work_dir.join("unpack");
 	let site = (
@@ -133,8 +148,7 @@ async fn install_inner(
 	);
 	let report = {
 		let task = task.clone();
-		let archive = archive.clone();
-		let mods_dir = mods_dir.clone();
+		let archive = archive.to_path_buf();
 		tokio::task::spawn_blocking(move || {
 			let mut log = |line: String| task.line(line);
 			crate::library::install_any(
@@ -149,7 +163,6 @@ async fn install_inner(
 		.await
 		.map_err(|e| e.to_string())??
 	};
-	let _ = std::fs::remove_dir_all(&work_dir);
 	task.line(t!(
 		"task.installed",
 		added = report.installed.len(),
@@ -175,6 +188,44 @@ async fn install_inner(
 		},
 	)
 	.map_err(|e| e.to_string())
+}
+
+/// A file the browser downloaded for an awaited mod; it stays in the downloads folder.
+pub(super) async fn install_file(
+	context: Context,
+	expected: super::browser::Expected,
+	path: std::path::PathBuf,
+) {
+	let task = Arc::new(context.tasks.start(
+		TaskKind::Install,
+		t!("task.install", name = expected.item.name).into_owned(),
+	));
+	task.line(t!("cf.from_browser", path = path.display()));
+	let result = match context.scratch_dir(&format!("cf-{}", task.id())) {
+		Ok(work_dir) => {
+			let result = place(
+				&context,
+				&task,
+				&expected.user_dir,
+				&expected.item,
+				&expected.file,
+				&path,
+				&work_dir,
+			)
+			.await;
+			let _ = std::fs::remove_dir_all(&work_dir);
+			result
+		}
+		Err(e) => Err(e.to_string()),
+	};
+	match result {
+		Ok(()) => task.finish(TaskState::Succeeded),
+		Err(e) => task.fail(e),
+	}
+	load_installed(&context, expected.user_dir);
+	context
+		.sink
+		.emit(Event::FilesChanged { errors: Vec::new() });
 }
 
 /// Ties a library mod to a CurseForge mod; the first update check then offers its newest file.
@@ -225,4 +276,153 @@ pub(super) async fn link(
 		}
 	})
 	.await;
+}
+
+/// A library mod and the CurseForge file most of its files come from.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Suggestion {
+	pub lib_id: String,
+	pub lib_name: String,
+	pub item: Mod,
+	pub file: File,
+	/// Files of the library mod found in that CurseForge file.
+	pub matched: usize,
+	pub total: usize,
+}
+
+/// Fingerprints go to the API in batches of this many.
+const BATCH: usize = 500;
+
+/// Finds the CurseForge mods behind library mods by their files' fingerprints.
+pub(super) async fn identify(
+	context: Context,
+	request: RequestId,
+	key: String,
+	user_dir: PathBuf,
+	only: Option<Vec<String>>,
+) {
+	let task = Arc::new(
+		context
+			.tasks
+			.start(TaskKind::Identify, t!("cf.identify_task").into_owned()),
+	);
+	let result = identify_inner(&task, key, &user_dir, only).await;
+	match &result {
+		Ok(found) => {
+			task.line(t!("cf.identified", n = found.len()));
+			task.finish(TaskState::Succeeded);
+		}
+		Err(_) if task.is_cancelled() => task.finish(TaskState::Cancelled),
+		Err(e) => task.fail(e),
+	}
+	context.sink.emit(Event::CfIdentified {
+		request,
+		result: result.map(Arc::new),
+	});
+}
+
+type Owners = std::collections::HashMap<u32, Vec<String>>;
+
+async fn identify_inner(
+	task: &Arc<super::task::Task>,
+	key: String,
+	user_dir: &std::path::Path,
+	only: Option<Vec<String>>,
+) -> Result<Vec<Suggestion>, String> {
+	let api = api(key)?;
+	let root = crate::library::default_root(user_dir);
+	let library = crate::library::Library::open(&root).map_err(|e| e.to_string())?;
+	let mods: Vec<(String, String, Vec<PathBuf>)> = library
+		.mods
+		.iter()
+		.filter(|m| only.as_ref().is_none_or(|ids| ids.contains(&m.id)))
+		.map(|m| (m.id.clone(), m.name.clone(), library.files(&m.id)))
+		.collect();
+	let total: usize = mods.iter().map(|(_, _, files)| files.len()).sum();
+	task.line(t!("cf.hashing", n = total));
+
+	let owners: Owners = {
+		let task = task.clone();
+		let mods = mods.clone();
+		let dir = root.join("mods");
+		tokio::task::spawn_blocking(move || {
+			let mut owners = Owners::default();
+			let mut done = 0;
+			for (id, _, files) in &mods {
+				for file in files {
+					if task.is_cancelled() {
+						return owners;
+					}
+					if let Ok(fp) = crate::curseforge::fingerprint_file(&dir.join(id).join(file)) {
+						owners.entry(fp).or_default().push(id.clone());
+					}
+					done += 1;
+					task.progress(done as f32 / total.max(1) as f32 * 0.9);
+				}
+			}
+			owners
+		})
+		.await
+		.map_err(|e| e.to_string())?
+	};
+	if task.is_cancelled() {
+		return Err(t!("net.cancelled").into_owned());
+	}
+
+	let fingerprints: Vec<u32> = owners.keys().copied().collect();
+	let mut matches = Vec::new();
+	for chunk in fingerprints.chunks(BATCH) {
+		matches.extend(api.fingerprints(chunk).await.map_err(|e| e.to_string())?);
+	}
+
+	// Per library mod: which CurseForge file holds how many of its files.
+	let mut counts: std::collections::HashMap<String, Vec<(usize, usize)>> = Default::default();
+	for (ix, found) in matches.iter().enumerate() {
+		let mut per_mod: std::collections::HashMap<&String, usize> = Default::default();
+		for fp in &found.fingerprints {
+			for id in owners.get(fp).into_iter().flatten() {
+				*per_mod.entry(id).or_default() += 1;
+			}
+		}
+		for (id, n) in per_mod {
+			counts.entry(id.clone()).or_default().push((ix, n));
+		}
+	}
+	let mut picked = Vec::new();
+	for (id, name, files) in &mods {
+		let best = counts.get(id).and_then(|c| {
+			c.iter().max_by(|a, b| {
+				a.1.cmp(&b.1).then(
+					matches[a.0]
+						.file
+						.file_date
+						.cmp(&matches[b.0].file.file_date),
+				)
+			})
+		});
+		if let Some(&(ix, matched)) = best {
+			picked.push((id.clone(), name.clone(), files.len(), ix, matched));
+		}
+	}
+
+	let mut ids: Vec<u64> = picked.iter().map(|p| matches[p.3].mod_id).collect();
+	ids.sort_unstable();
+	ids.dedup();
+	let details = api.mods(&ids).await.map_err(|e| e.to_string())?;
+	task.progress(1.0);
+	Ok(picked
+		.into_iter()
+		.filter_map(|(lib_id, lib_name, total, ix, matched)| {
+			let found = &matches[ix];
+			let item = details.iter().find(|m| m.id == found.mod_id)?.clone();
+			Some(Suggestion {
+				lib_id,
+				lib_name,
+				item,
+				file: found.file.clone(),
+				matched,
+				total,
+			})
+		})
+		.collect())
 }

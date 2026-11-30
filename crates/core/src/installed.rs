@@ -10,7 +10,35 @@ use crate::paths::AppPaths;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "site", rename_all = "lowercase")]
 pub enum Source {
-	Curseforge { mod_id: u64, file_id: u64 },
+	Curseforge {
+		mod_id: u64,
+		file_id: u64,
+	},
+	/// A file host link or a mod site page; updates download it again.
+	Link {
+		url: String,
+		/// Which of a page's files was taken, see [`crate::links::Choice::key`].
+		#[serde(default, skip_serializing_if = "Option::is_none")]
+		pick: Option<String>,
+	},
+}
+
+impl Source {
+	/// Whether both point to the same mod, whatever the file.
+	pub fn same_mod(&self, other: &Self) -> bool {
+		match (self, other) {
+			(Self::Curseforge { mod_id: a, .. }, Self::Curseforge { mod_id: b, .. }) => a == b,
+			(Self::Link { url: a, pick: pa }, Self::Link { url: b, pick: pb }) => {
+				// A page's add-on lives beside the page's mod, not in its place.
+				let separate = |p: &Option<String>| {
+					p.as_deref()
+						.is_some_and(|p| p.starts_with(crate::links::SEPARATE))
+				};
+				a.trim() == b.trim() && (!(separate(pa) || separate(pb)) || pa == pb)
+			}
+			_ => false,
+		}
+	}
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -57,7 +85,7 @@ pub fn record(paths: &AppPaths, user_dir: &Path, record: Record) -> std::io::Res
 		.games
 		.entry(user_dir.display().to_string())
 		.or_default();
-	records.retain(|r| !same_mod(&r.source, &record.source));
+	records.retain(|r| !r.source.same_mod(&record.source));
 	records.push(record);
 	records.sort_by_cached_key(|r| r.name.to_lowercase());
 	let bytes = serde_json::to_vec_pretty(&store).map_err(std::io::Error::other)?;
@@ -65,12 +93,6 @@ pub fn record(paths: &AppPaths, user_dir: &Path, record: Record) -> std::io::Res
 	let tmp = path.with_extension("json.tmp");
 	std::fs::write(&tmp, bytes)?;
 	std::fs::rename(&tmp, &path)
-}
-
-fn same_mod(a: &Source, b: &Source) -> bool {
-	match (a, b) {
-		(Source::Curseforge { mod_id: a, .. }, Source::Curseforge { mod_id: b, .. }) => a == b,
-	}
 }
 
 #[cfg(test)]

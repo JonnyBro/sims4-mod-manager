@@ -1,5 +1,5 @@
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -55,6 +55,9 @@ pub struct Settings {
 	/// The game version last seen per user folder, to notice an update.
 	#[serde(skip_serializing_if = "BTreeMap::is_empty")]
 	pub seen_versions: BTreeMap<String, String>,
+	/// Where the browser saves files; `None` means the desktop's Downloads folder.
+	#[serde(skip_serializing_if = "Option::is_none")]
+	pub downloads_dir: Option<PathBuf>,
 	/// The user's own CurseForge API key; empty means the one built in.
 	#[serde(skip_serializing_if = "String::is_empty")]
 	pub curseforge_key: String,
@@ -64,6 +67,12 @@ pub struct Settings {
 }
 
 impl Settings {
+	pub fn downloads_dir(&self) -> Option<PathBuf> {
+		self.downloads_dir.clone().or_else(|| {
+			directories::UserDirs::new().and_then(|d| d.download_dir().map(Path::to_path_buf))
+		})
+	}
+
 	/// Defaults when the file doesn't exist yet.
 	pub fn load(paths: &AppPaths) -> Result<Self> {
 		let path = paths.settings_file();

@@ -110,6 +110,8 @@ pub struct Model {
 	/// The current game's mod library; `None` until loaded or when there is none.
 	pub library: Option<Arc<Snapshot>>,
 	pub library_loaded: bool,
+	/// Files the browser should download for CurseForge mods that allow no other way.
+	pub awaiting: Arc<Vec<s4mm_core::engine::Awaited>>,
 	pub game_state: Option<Arc<GameState>>,
 	pub conflicts: Conflicts,
 	conflicts_request: Option<RequestId>,
@@ -141,6 +143,7 @@ impl Model {
 			installed: Arc::default(),
 			library: None,
 			library_loaded: false,
+			awaiting: Arc::default(),
 			game_state: None,
 			conflicts: Conflicts::NotChecked,
 			conflicts_request: None,
@@ -309,37 +312,48 @@ impl Model {
 		}
 	}
 
+	/// Downloads and installs what a link points to; `pick` is the file a mod site page had chosen before.
+	pub fn install_link(&mut self, url: String, pick: Option<String>) -> bool {
+		let Some(game) = &self.game else {
+			return false;
+		};
+		self.send(Command::InstallLink {
+			user_dir: game.user_dir.clone(),
+			url,
+			pick,
+		});
+		true
+	}
+
 	/// Mods tied to a CurseForge mod: from the library when there is one.
 	pub fn site_mods(&self) -> Vec<SiteMod> {
 		match &self.library {
 			Some(library) => library
 				.mods
 				.iter()
-				.filter_map(|m| {
-					m.source.as_ref().map(|source| {
-						let Source::Curseforge { mod_id, file_id } = *source;
-						SiteMod {
-							name: m.name.clone(),
-							version: m.version.clone(),
-							mod_id,
-							file_id,
-							files: m.files,
-						}
-					})
+				.filter_map(|m| match m.source {
+					Some(Source::Curseforge { mod_id, file_id }) => Some(SiteMod {
+						name: m.name.clone(),
+						version: m.version.clone(),
+						mod_id,
+						file_id,
+						files: m.files,
+					}),
+					_ => None,
 				})
 				.collect(),
 			None => self
 				.installed
 				.iter()
-				.map(|r| {
-					let Source::Curseforge { mod_id, file_id } = r.source;
-					SiteMod {
+				.filter_map(|r| match r.source {
+					Source::Curseforge { mod_id, file_id } => Some(SiteMod {
 						name: r.name.clone(),
 						version: r.version.clone(),
 						mod_id,
 						file_id,
 						files: r.files.len(),
-					}
+					}),
+					Source::Link { .. } => None,
 				})
 				.collect(),
 		}
@@ -537,6 +551,14 @@ impl Model {
 			Event::FilesChanged { errors } => {
 				cx.emit(EngineEvent(Event::FilesChanged { errors }));
 				self.rescan(cx);
+				// An install into the library changes it without telling.
+				if self.library.is_some() {
+					self.library_action(LibraryAction::Load);
+				}
+			}
+			Event::Awaiting(list) => {
+				self.awaiting = list;
+				cx.notify();
 			}
 			Event::TaskUpdated(snapshot) => {
 				match self.tasks.iter_mut().find(|t| t.snapshot.id == snapshot.id) {

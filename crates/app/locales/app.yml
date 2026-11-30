@@ -302,6 +302,81 @@ install.cannot:
 cli.installed:
   en: "%{name}: added %{added}, updated %{updated}, unchanged %{same}"
   ru: "%{name}: добавлено %{added}, обновлено %{updated}, без изменений %{same}"
+mods.install_link:
+  en: "From a Link..."
+  ru: "По ссылке..."
+mods.link_title:
+  en: "Install from a link: a mod page on synthira.ru or aqxaromods.com, or a file on SimFileShare, ModsFire, Mega, Google Drive, MediaFire, Dropbox, Yandex Disk or a direct link to the file"
+  ru: "Установка по ссылке: страница мода на synthira.ru или aqxaromods.com либо файл на SimFileShare, ModsFire, Mega, Google Drive, MediaFire, Dropbox, Яндекс Диск или прямая ссылка на файл"
+mods.link_placeholder:
+  en: "https://..."
+  ru: "https://..."
+mods.link_install:
+  en: "Install"
+  ru: "Установить"
+lib.menu_update_link:
+  en: "Download Again from the Link"
+  ru: "Скачать заново по ссылке"
+lib.menu_open_link:
+  en: "Open the Link"
+  ru: "Открыть ссылку"
+lib.tag_link:
+  en: "Link"
+  ru: "Ссылка"
+linkpick.title:
+  en: "Which file of %{name} to install?"
+  ru: "Какой файл %{name} установить?"
+linkpick.hint:
+  en: "The page links to several files. The manager remembers your pick and takes the same one when you download again. Lines that do not fit your game version are dimmed."
+  ru: "На странице несколько файлов. Менеджер запомнит выбор и при повторном скачивании возьмёт тот же. Строки, которые не подходят к вашей версии игры, бледнее."
+linkpick.main:
+  en: "The Download button of the page"
+  ru: 'Кнопка "Скачать" на странице'
+linkpick.main_with:
+  en: "The Download button: %{label}"
+  ru: 'Кнопка "Скачать": %{label}'
+linkpick.search:
+  en: "Search: version, language, name..."
+  ru: "Поиск: версия, язык, название..."
+linkpick.nothing:
+  en: "Nothing found."
+  ru: "Ничего не найдено."
+linkpick.recommended:
+  en: "Recommended"
+  ru: "Рекомендуемые"
+linkpick.other:
+  en: "Other links"
+  ru: "Другие ссылки"
+linkpick.fits:
+  en: "for your game (%{range})"
+  ru: "подходит к игре (%{range})"
+linkpick.other_game:
+  en: "for game %{range}"
+  ru: "для игры %{range}"
+linkpick.for_game:
+  en: "for game %{range}"
+  ru: "для игры %{range}"
+linkpick.tag_separate:
+  en: "separate mod"
+  ru: "отдельный мод"
+linkpick.separate:
+  en: "Install as a Separate Mod"
+  ru: "Установить отдельным модом"
+linkpick.will_add:
+  en: "Will be added to the library as a separate mod: %{name}"
+  ru: "Будет добавлен в библиотеку отдельным модом: %{name}"
+linkpick.will_replace:
+  en: "Will replace %{name} in the library."
+  ru: "Заменит %{name} в библиотеке."
+linkpick.will_install:
+  en: "Will be installed as %{name}."
+  ru: "Будет установлен как %{name}."
+linkpick.unnamed:
+  en: "A link in the description"
+  ru: "Ссылка в описании"
+lib.menu_other_file:
+  en: "Choose Another File from the Page..."
+  ru: "Выбрать другой файл со страницы..."
 mods.install:
   en: "Install..."
   ru: "Установить..."
@@ -669,8 +744,8 @@ lib.menu_rename:
   en: "Rename..."
   ru: "Переименовать..."
 lib.menu_link:
-  en: "Link to CurseForge..."
-  ru: "Привязать к CurseForge..."
+  en: "Set the Source..."
+  ru: "Привязать источник..."
 lib.menu_remove:
   en: "Delete..."
   ru: "Удалить..."
@@ -678,8 +753,8 @@ lib.rename_title:
   en: "Rename mod"
   ru: "Переименовать мод"
 lib.link_title:
-  en: "Link %{name} to CurseForge: paste the mod's page link or its id"
-  ru: "Привязать %{name} к CurseForge: вставьте ссылку на страницу мода или его id"
+  en: "Where %{name} comes from: a CurseForge page or mod id, a mod page on synthira.ru or aqxaromods.com, or a link to the file on a file host"
+  ru: "Откуда %{name}: страница или id мода на CurseForge, страница мода на synthira.ru или aqxaromods.com либо ссылка на файл на файлообменнике"
 lib.link:
   en: "Link"
   ru: "Привязать"
@@ -716,3 +791,54 @@ lib.unmanaged:
 lib.adopt:
   en: "Take Under Management (%{n})"
   ru: "Взять под управление (%{n})"
+cf.browser_download:
+  en: "Download in Browser"
+  ru: "Скачать в браузере"
+cf.browser_tooltip:
+  en: "The author allows downloads only on the website. The browser opens the file's page, and the manager installs the file once it is downloaded."
+  ru: "Автор разрешает скачивать мод только на сайте. Браузер откроет страницу файла, а менеджер установит файл, когда он скачается."
+cf.awaiting:
+  en: "Waiting for the browser: %{n}"
+  ru: "Ждём из браузера: %{n}"
+cf.awaiting_hint:
+  en: "Download these files in the browser into %{dir}, or drop them on the window. Each one installs as soon as it is recognized."
+  ru: "Скачайте эти файлы в браузере в %{dir} или перетащите их на окно. Каждый установится, как только менеджер его узнает."
+cf.open_again:
+  en: "Open Again"
+  ru: "Открыть ещё раз"
+set.downloads:
+  en: "Downloads folder:"
+  ru: "Папка загрузок:"
+set.downloads_hint:
+  en: "Where the browser saves files. Mods that can only be downloaded on the website are picked up from here."
+  ru: "Куда браузер сохраняет файлы. Отсюда менеджер забирает моды, которые можно скачать только на сайте."
+set.downloads_none:
+  en: "Not found"
+  ru: "Не найдена"
+set.pick:
+  en: "Choose..."
+  ru: "Выбрать..."
+set.default:
+  en: "Default"
+  ru: "По умолчанию"
+lib.identify_all:
+  en: "Find All on CurseForge"
+  ru: "Найти всё на CurseForge"
+lib.menu_identify:
+  en: "Find on CurseForge by Files"
+  ru: "Найти на CurseForge по файлам"
+lib.identifying:
+  en: "Reading the files and asking CurseForge; the progress is in the tasks panel."
+  ru: "Менеджер читает файлы и спрашивает CurseForge, ход видно в панели задач."
+lib.found:
+  en: "Found on CurseForge: %{n}"
+  ru: "Найдено на CurseForge: %{n}"
+lib.suggestion:
+  en: "%{lib}: %{name}, %{version} (files found: %{matched} of %{total})"
+  ru: "%{lib}: %{name}, %{version} (найдено файлов: %{matched} из %{total})"
+lib.link_chosen:
+  en: "Link Chosen (%{n})"
+  ru: "Привязать выбранные (%{n})"
+lib.close:
+  en: "Close"
+  ru: "Закрыть"

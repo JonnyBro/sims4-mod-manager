@@ -1,6 +1,8 @@
 //! The UI sends [`Command`]s; the engine runs them on tokio and answers with [`Event`]s.
 
+mod browser;
 mod curseforge;
+mod links;
 mod messages;
 mod task;
 mod update;
@@ -17,6 +19,8 @@ use crate::game::Games;
 use crate::paths::AppPaths;
 use crate::settings::Settings;
 
+pub use browser::Awaited;
+pub use curseforge::Suggestion;
 pub use messages::{Command, Event, RequestId};
 pub use task::{TaskId, TaskKind, TaskSnapshot, TaskState};
 
@@ -102,6 +106,7 @@ pub(crate) struct Context {
 	sink: EventSink,
 	tasks: task::Tasks,
 	scratch: Arc<Scratch>,
+	waiting: Arc<browser::Waiting>,
 }
 
 impl Context {
@@ -156,6 +161,7 @@ async fn run(
 		paths,
 		settings: Arc::new(settings),
 		tasks: task::Tasks::new(sink.clone()),
+		waiting: Arc::default(),
 		sink,
 	};
 
@@ -249,7 +255,36 @@ async fn run(
 			} => {
 				tokio::spawn(curseforge::install(context.clone(), key, user_dir, item));
 			}
+			Command::InstallLink {
+				user_dir,
+				url,
+				pick,
+			} => {
+				tokio::spawn(links::install(context.clone(), user_dir, url, pick));
+			}
 			Command::LoadInstalled { user_dir } => curseforge::load_installed(&context, user_dir),
+			Command::CfWait {
+				key,
+				user_dir,
+				item,
+			} => {
+				tokio::spawn(browser::wait(context.clone(), key, user_dir, item));
+			}
+			Command::CfCancelWait { mod_id } => browser::cancel(&context, mod_id),
+			Command::CfIdentify {
+				request,
+				key,
+				user_dir,
+				only,
+			} => {
+				tokio::spawn(curseforge::identify(
+					context.clone(),
+					request,
+					key,
+					user_dir,
+					only,
+				));
+			}
 			Command::CfLink {
 				key,
 				user_dir,
@@ -335,6 +370,18 @@ async fn run(
 /// Sources go one at a time, so two archives never write the same file at once.
 async fn install(context: Context, mods_dir: PathBuf, sources: Vec<PathBuf>) {
 	for source in sources {
+		// A file the browser fetched for an awaited mod keeps its CurseForge link.
+		if !context.waiting.is_empty() {
+			let file = source.clone();
+			let sha1 = tokio::task::spawn_blocking(move || browser::sha1_file(&file)).await;
+			if let Ok(Ok(sha1)) = sha1
+				&& let Some(expected) = context.waiting.take(&sha1)
+			{
+				browser::emit_list(&context);
+				curseforge::install_file(context.clone(), expected, source).await;
+				continue;
+			}
+		}
 		let name = source
 			.file_name()
 			.map(|n| n.to_string_lossy().into_owned())
