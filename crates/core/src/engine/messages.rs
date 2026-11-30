@@ -66,6 +66,11 @@ pub enum Command {
 		/// Which file of a mod site page to take; see [`crate::links::Choice::key`].
 		pick: Option<String>,
 	},
+	/// Reads the Patreon sign-in cookie from the person's browser; answered with
+	/// [`Event::CookieFound`]. Only after they agreed to it.
+	ImportPatreonCookie {
+		request: RequestId,
+	},
 	/// Looks for new versions of every library mod with a source; a task, then
 	/// [`Event::SourceUpdates`]. Without a CurseForge key those mods are left out.
 	CheckSources {
@@ -173,6 +178,10 @@ pub enum Event {
 		request: RequestId,
 		user_dir: PathBuf,
 		result: Result<Arc<Vec<super::links::LinkStatus>>, String>,
+	},
+	CookieFound {
+		request: RequestId,
+		result: Result<crate::cookies::Found, String>,
 	},
 	/// Files the browser should download, waited for in the downloads folder.
 	Awaiting(Arc<Vec<super::browser::Awaited>>),

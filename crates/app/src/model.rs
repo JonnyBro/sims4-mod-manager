@@ -123,7 +123,12 @@ pub struct Model {
 	next_request: RequestId,
 	pub tasks: Vec<TaskView>,
 	pub ui: UiState,
+	/// The library mod picked in the list, or [`OUTSIDE`] for the files it does not own.
+	pub selected_mod: Option<String>,
 }
+
+/// Stands for the files in Mods that no library mod owns, like "Overwrite" in MO2.
+pub const OUTSIDE: &str = "";
 
 impl EventEmitter<EngineEvent> for Model {}
 impl EventEmitter<TaskFinished> for Model {}
@@ -153,6 +158,7 @@ impl Model {
 			next_request: 0,
 			tasks: Vec::new(),
 			ui,
+			selected_mod: None,
 		}
 	}
 
@@ -174,6 +180,7 @@ impl Model {
 			self.conflicts = Conflicts::NotChecked;
 			self.conflicts_request = None;
 			self.updated_from = None;
+			self.selected_mod = None;
 		}
 		self.game = game;
 		if changed {
@@ -387,11 +394,34 @@ impl Model {
 		}
 	}
 
+	/// Picks a mod in the list; `show` also opens it in the side panel.
+	pub fn select_mod(&mut self, id: Option<String>, show: bool, cx: &mut Context<Self>) {
+		if show && id.is_some() && !self.ui.mods.mod_tab {
+			self.ui.mods.mod_tab = true;
+			self.save_ui();
+		}
+		self.selected_mod = id;
+		cx.notify();
+	}
+
+	/// Files in Mods that no library mod laid out; empty without a library.
+	pub fn outside_files(&self) -> Vec<PathBuf> {
+		let (Some(library), Mods::Ready(list)) = (&self.library, &self.mods) else {
+			return Vec::new();
+		};
+		list.mods
+			.iter()
+			.flat_map(|m| &m.files)
+			.filter(|f| !library.owners.contains_key(&f.path))
+			.map(|f| f.path.clone())
+			.collect()
+	}
+
 	/// Whether `path` in Mods was laid out by the library.
 	pub fn is_managed(&self, path: &std::path::Path) -> bool {
 		self.library
 			.as_ref()
-			.is_some_and(|l| l.deployed.contains(path))
+			.is_some_and(|l| l.owners.contains_key(path))
 	}
 
 	pub fn game_action(&mut self, action: GameAction) {

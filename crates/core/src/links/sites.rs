@@ -57,7 +57,7 @@ pub(super) async fn read(client: &Client, url: &Url, host: Host) -> Result<Page>
 /// A link the manager can download from; a site's referral link is not one.
 fn is_file_link(link: &str) -> bool {
 	match host_of(link) {
-		None | Some(Host::Direct | Host::Synthira | Host::AqxaroMods) => false,
+		None | Some(Host::Direct | Host::Synthira | Host::AqxaroMods | Host::Patreon) => false,
 		Some(Host::ModsFire) => Url::parse(link)
 			.ok()
 			.and_then(|url| super::modsfire_id(&url))
@@ -107,7 +107,7 @@ fn aqxaromods(text: &str) -> Page {
 }
 
 /// The download button, then every other file link in the description.
-fn choices(main: Option<String>, body: &str) -> Vec<Choice> {
+pub(super) fn choices(main: Option<String>, body: &str) -> Vec<Choice> {
 	let mut out: Vec<Choice> = main
 		.into_iter()
 		.map(|link| Choice {
@@ -154,15 +154,19 @@ fn choices(main: Option<String>, body: &str) -> Vec<Choice> {
 			section,
 		});
 	}
-	// Words that several links share, like "KMI" in a list of old versions, cannot tell
-	// them apart after an update, so such a pick keeps to its exact link.
-	let keys: Vec<String> = out.iter().map(|c| c.key.clone()).collect();
-	for choice in out.iter_mut().filter(|c| !c.main) {
+	unique_keys(&mut out);
+	out
+}
+
+/// Words that several links share, like "KMI" in a list of old versions, cannot tell them
+/// apart after an update, so such a pick keeps to its exact link.
+pub(super) fn unique_keys(choices: &mut [Choice]) {
+	let keys: Vec<String> = choices.iter().map(|c| c.key.clone()).collect();
+	for choice in choices.iter_mut().filter(|c| !c.main) {
 		if choice.key.is_empty() || keys.iter().filter(|k| **k == choice.key).count() > 1 {
 			choice.key = format!("link:{}", choice.link);
 		}
 	}
-	out
 }
 
 /// Words that mark a line as the newest file.
@@ -531,7 +535,7 @@ fn previous_line(before: &str) -> String {
 }
 
 /// Version numbers change with every upload, so they are left out of the key.
-fn key_of(label: &str) -> String {
+pub(super) fn key_of(label: &str) -> String {
 	let words: Vec<String> = label
 		.to_lowercase()
 		.chars()
@@ -686,21 +690,21 @@ mod tests {
 				),
 				(
 					"Polish Translation \u{bb} 167d",
-					"Переводы \\ Translation WickedWhims",
+					"Переводы \\\\ Translation WickedWhims",
 					false,
 					true,
 					None
 				),
 				(
 					"Dumbaby's Nude Bottoms (19.11.2018) - скачать (for BOOTY) |",
-					"Переводы \\ Translation WickedWhims",
+					"Переводы \\\\ Translation WickedWhims",
 					false,
 					true,
 					None
 				),
 				(
 					"Dumbaby's Nude Bottoms (19.11.2018) - скачать (without)",
-					"Переводы \\ Translation WickedWhims",
+					"Переводы \\\\ Translation WickedWhims",
 					false,
 					true,
 					None

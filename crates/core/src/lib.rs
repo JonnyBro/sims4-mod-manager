@@ -4,6 +4,7 @@ rust_i18n::i18n!("locales", fallback = "en");
 
 pub mod app_update;
 pub mod conflicts;
+pub mod cookies;
 pub mod curseforge;
 pub mod dbpf;
 pub mod engine;

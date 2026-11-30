@@ -29,6 +29,30 @@ page.mods:
 page.settings:
   en: "Settings"
   ru: "Настройки"
+set.patreon_session:
+  en: "Sign-in"
+  ru: "Вход"
+set.patreon_placeholder:
+  en: "The session_id cookie of patreon.com"
+  ru: "Кука session_id с patreon.com"
+set.patreon_import:
+  en: "Take from the Browser..."
+  ru: "Взять из браузера..."
+set.patreon_hint:
+  en: "Needed for posts open to members only, free or paid. Paste the session_id cookie yourself (browser developer tools, Storage or Application tab, Cookies, patreon.com), or let the manager take it from your browser. It is stored only in the settings file on this computer and sent only to patreon.com."
+  ru: 'Нужен для постов только для подписчиков, бесплатных или платных. Вставьте куку session_id сами (инструменты разработчика в браузере, вкладка "Хранилище" или Application, Cookies, patreon.com) или дайте менеджеру взять её из браузера. Она хранится только в файле настроек на этом компьютере и отправляется только на patreon.com.'
+set.patreon_import_title:
+  en: "Take the Patreon sign-in from the browser?"
+  ru: "Взять вход в Patreon из браузера?"
+set.patreon_import_text:
+  en: "The manager will look through the cookie databases of your browsers, Firefox and its forks first, and take one cookie: session_id of patreon.com. Nothing else is kept or sent anywhere. Chrome, Brave and other Chromium browsers encrypt cookies, so for them the manager also reads the cookie password from KWallet or the keyring, which may ask for your permission. Anyone with this cookie can act as you on Patreon, so keep the settings file private."
+  ru: "Менеджер просмотрит базы кук ваших браузеров, сначала Firefox и его форки, и возьмёт одну куку: session_id сайта patreon.com. Больше ничего не сохраняется и никуда не отправляется. Chrome, Brave и другие браузеры на Chromium шифруют куки, поэтому для них менеджер ещё прочитает пароль кук из KWallet или хранилища паролей, и оно может спросить разрешение. С этой кукой можно действовать на Patreon от вашего имени, так что не передавайте файл настроек другим."
+set.patreon_import_ok:
+  en: "Take the Cookie"
+  ru: "Взять куку"
+set.patreon_imported:
+  en: "Patreon sign-in taken from %{browser} (profile %{profile})."
+  ru: "Вход в Patreon взят из %{browser} (профиль %{profile})."
 set.app:
   en: "Application"
   ru: "Приложение"
@@ -306,8 +330,8 @@ mods.install_link:
   en: "From a Link..."
   ru: "По ссылке..."
 mods.link_title:
-  en: "Install from a link: a mod page on synthira.ru or aqxaromods.com, or a file on SimFileShare, ModsFire, Mega, Google Drive, MediaFire, Dropbox, Yandex Disk or a direct link to the file"
-  ru: "Установка по ссылке: страница мода на synthira.ru или aqxaromods.com либо файл на SimFileShare, ModsFire, Mega, Google Drive, MediaFire, Dropbox, Яндекс Диск или прямая ссылка на файл"
+  en: "Install from a link: a mod page on synthira.ru or aqxaromods.com, a public Patreon post, or a file on SimFileShare, ModsFire, Mega, Google Drive, MediaFire, Dropbox, Yandex Disk or a direct link to the file"
+  ru: "Установка по ссылке: страница мода на synthira.ru или aqxaromods.com, открытый пост на Patreon либо файл на SimFileShare, ModsFire, Mega, Google Drive, MediaFire, Dropbox, Яндекс Диск или прямая ссылка на файл"
 mods.link_placeholder:
   en: "https://..."
   ru: "https://..."
@@ -768,8 +792,8 @@ lib.rename_title:
   en: "Rename mod"
   ru: "Переименовать мод"
 lib.link_title:
-  en: "Where %{name} comes from: a CurseForge page or mod id, a mod page on synthira.ru or aqxaromods.com, or a link to the file on a file host"
-  ru: "Откуда %{name}: страница или id мода на CurseForge, страница мода на synthira.ru или aqxaromods.com либо ссылка на файл на файлообменнике"
+  en: "Where %{name} comes from: a CurseForge page or mod id, a mod page on synthira.ru or aqxaromods.com, a Patreon post, or a link to the file on a file host"
+  ru: "Откуда %{name}: страница или id мода на CurseForge, страница мода на synthira.ru или aqxaromods.com, пост на Patreon либо ссылка на файл на файлообменнике"
 lib.link:
   en: "Link"
   ru: "Привязать"
@@ -782,9 +806,93 @@ lib.remove_text:
 lib.remove:
   en: "Delete"
   ru: "Удалить"
-lib.tab:
-  en: "Library (%{n})"
-  ru: "Библиотека (%{n})"
+lib.tab_mod:
+  en: "Mod"
+  ru: "Мод"
+lib.outside:
+  en: "Outside the library"
+  ru: "Вне библиотеки"
+lib.flag_wins:
+  en: "Hides files of other mods: %{n}"
+  ru: "Перекрывает файлы других модов: %{n}"
+lib.flag_losses:
+  en: "Files hidden by other mods: %{n}"
+  ru: "Файлы, перекрытые другими модами: %{n}"
+lib.flag_problems:
+  en: "Files the game will not load: %{n}"
+  ru: "Файлы, которые игра не загрузит: %{n}"
+mods.col_owner:
+  en: "Mod"
+  ru: "Мод"
+mods.owner_several:
+  en: "several"
+  ru: "несколько"
+details.none:
+  en: "Pick a mod in the list to see its files and what it hides."
+  ru: "Выберите мод в списке, чтобы увидеть его файлы и перекрытия."
+details.open_source:
+  en: "Open the Page"
+  ru: "Открыть страницу"
+details.state:
+  en: "State"
+  ru: "Состояние"
+details.on:
+  en: "on"
+  ru: "включён"
+details.off:
+  en: "off"
+  ru: "выключен"
+details.source:
+  en: "Source"
+  ru: "Источник"
+details.version:
+  en: "Version"
+  ru: "Версия"
+details.files:
+  en: "Files"
+  ru: "Файлы"
+details.files_value:
+  en: "%{n}, %{size}, off: %{off}"
+  ru: "%{n}, %{size}, выключено: %{off}"
+details.added:
+  en: "Added"
+  ru: "Добавлен"
+details.hides_mods:
+  en: "Hides files of"
+  ru: "Перекрывает"
+details.hidden_by_mods:
+  en: "Hidden by"
+  ru: "Перекрыт модами"
+details.hidden_by:
+  en: "hidden by %{name}"
+  ru: "перекрыт: %{name}"
+details.hides:
+  en: "hides %{n}"
+  ru: "перекрывает %{n}"
+details.folder_hidden:
+  en: "hidden: %{n}"
+  ru: "перекрыто: %{n}"
+details.folder_hides:
+  en: "hides: %{n}"
+  ru: "перекрывает: %{n}"
+details.file_list:
+  en: "Files of the mod"
+  ru: "Файлы мода"
+details.outside_empty:
+  en: "Every file in Mods belongs to a library mod."
+  ru: "Все файлы в Mods принадлежат модам библиотеки."
+details.outside_hint:
+  en: "These files lie in Mods, but no library mod owns them: the game loads them as they are. Move them into the library to switch them on and off and to keep them in profiles."
+  ru: "Эти файлы лежат в Mods, но ни одному моду библиотеки не принадлежат, и игра загружает их как есть. Перенесите их в библиотеку, чтобы включать и выключать их и хранить в профилях."
+details.n_files:
+  en: "files: %{n}"
+  ru: "файлов: %{n}"
+details.adopt:
+  en: "Move to the Library"
+  ru: "Перенести в библиотеку"
+details.adopt_all:
+  en: "Move All (%{n})"
+  ru: "Перенести все (%{n})"
 lib.tab_folder:
   en: "Mods Folder"
   ru: "Папка Mods"
@@ -800,9 +908,6 @@ lib.import_title:
 lib.import_text:
   en: "Each folder in Mods becomes a mod and each loose file a mod of its own. Their .package and .ts4script files move to %{root} and copies take their place in Mods; configs and logs stay where they are. On the same disk nothing is copied for real and no space is used. You can put everything back later from the library menu. A backup of Mods first does no harm."
   ru: "Каждая папка в Mods станет модом, а каждый отдельный файл отдельным модом. Их файлы .package и .ts4script переедут в %{root}, а на их месте в Mods появятся копии; конфиги и логи останутся на месте. На том же диске копии на деле не создаются и места не занимают. Позже всё можно вернуть из меню библиотеки. Перед этим не помешает сделать резервную копию Mods."
-lib.unmanaged:
-  en: "not managed"
-  ru: "не управляется"
 lib.adopt:
   en: "Take Under Management (%{n})"
   ru: "Взять под управление (%{n})"

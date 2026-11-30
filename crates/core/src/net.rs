@@ -33,10 +33,21 @@ impl Client {
 	}
 
 	/// Keeps cookies between requests, for hosts that tie a download to an earlier page visit.
-	pub fn with_cookies() -> Result<Self> {
+	/// `preset` holds `(site, "name=value")` pairs to send from the start, such as a sign-in.
+	pub fn with_cookies(preset: &[(&str, String)]) -> Result<Self> {
+		let jar = std::sync::Arc::new(reqwest::cookie::Jar::default());
+		for (site, cookie) in preset {
+			if let Ok(url) = reqwest::Url::parse(site) {
+				let domain = url
+					.host_str()
+					.unwrap_or_default()
+					.trim_start_matches("www.");
+				jar.add_cookie_str(&format!("{cookie}; Domain={domain}; Path=/"), &url);
+			}
+		}
 		let http = reqwest::Client::builder()
 			.user_agent(concat!("sims4-mod-manager/", env!("CARGO_PKG_VERSION")))
-			.cookie_store(true)
+			.cookie_provider(jar)
 			.build()
 			.map_err(|e| Error::Network(e.to_string()))?;
 		Ok(Self { http })

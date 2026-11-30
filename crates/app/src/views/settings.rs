@@ -3,7 +3,7 @@ use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::scroll::ScrollableElement;
-use gpui_kit::component::{ActiveTheme, Sizable, WindowExt, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme, Disableable, Sizable, WindowExt, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use rust_i18n::t;
@@ -16,6 +16,8 @@ use crate::widgets::{self, choice, field, hint, page_header};
 pub struct SettingsView {
 	model: Entity<Model>,
 	cf_key: Entity<InputState>,
+	patreon: Entity<InputState>,
+	importing: Option<s4mm_core::engine::RequestId>,
 	_subscriptions: Vec<Subscription>,
 }
 
@@ -24,8 +26,37 @@ impl SettingsView {
 		let key = model.read(cx).settings.curseforge_key.clone();
 		let cf_key =
 			widgets::new_input(&key, t!("set.cf_key_placeholder").into_owned(), window, cx);
+		let session = model.read(cx).settings.patreon_session.clone();
+		let patreon = widgets::new_input(
+			&session,
+			t!("set.patreon_placeholder").into_owned(),
+			window,
+			cx,
+		);
 		let subscriptions = vec![
 			cx.observe(&model, |_, _, cx| cx.notify()),
+			cx.subscribe(&patreon, |this, input, event: &InputEvent, cx| {
+				if matches!(event, InputEvent::Blur | InputEvent::PressEnter { .. }) {
+					let text = input.read(cx).value().trim().to_owned();
+					this.model.update(cx, |m, cx| {
+						if m.settings.patreon_session != text {
+							m.update_settings(|s| s.patreon_session = text, cx);
+						}
+					});
+				}
+			}),
+			cx.subscribe_in(
+				&model,
+				window,
+				|this, _, event: &crate::model::EngineEvent, window, cx| {
+					if let s4mm_core::Event::CookieFound { request, result } = &event.0
+						&& Some(*request) == this.importing
+					{
+						this.importing = None;
+						this.cookie_found(result, window, cx);
+					}
+				},
+			),
 			cx.subscribe(&cf_key, |this, input, event: &InputEvent, cx| {
 				if matches!(event, InputEvent::Blur | InputEvent::PressEnter { .. }) {
 					let text = input.read(cx).value().trim().to_owned();
@@ -40,8 +71,58 @@ impl SettingsView {
 		Self {
 			model,
 			cf_key,
+			patreon,
+			importing: None,
 			_subscriptions: subscriptions,
 		}
+	}
+
+	/// Says what will be read before anything is.
+	fn ask_import(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+		let view = cx.entity().downgrade();
+		widgets::confirm(
+			t!("set.patreon_import_title").into_owned(),
+			t!("set.patreon_import_text").into_owned(),
+			t!("set.patreon_import_ok").into_owned(),
+			false,
+			move |cx| {
+				let _ = view.update(cx, |this, cx| {
+					let request = this.model.update(cx, |m, _| m.request_id());
+					this.importing = Some(request);
+					this.model
+						.read(cx)
+						.send(s4mm_core::Command::ImportPatreonCookie { request });
+					cx.notify();
+				});
+			},
+			window,
+			cx,
+		);
+	}
+
+	fn cookie_found(
+		&mut self,
+		result: &Result<s4mm_core::cookies::Found, String>,
+		window: &mut Window,
+		cx: &mut Context<Self>,
+	) {
+		match result {
+			Ok(found) => {
+				widgets::set_text(&self.patreon, found.value.clone(), window, cx);
+				let value = found.value.clone();
+				self.model.update(cx, |m, cx| {
+					m.update_settings(|s| s.patreon_session = value, cx)
+				});
+				let text = t!(
+					"set.patreon_imported",
+					browser = found.browser,
+					profile = found.profile
+				);
+				window.push_notification(Notification::success(text.into_owned()), cx);
+			}
+			Err(error) => window.push_notification(Notification::error(error.clone()), cx),
+		}
+		cx.notify();
 	}
 
 	fn set_language(&mut self, language: Language, window: &mut Window, cx: &mut Context<Self>) {
@@ -415,6 +496,30 @@ impl Render for SettingsView {
 				},
 				cx,
 			))
+			.child(section("Patreon".into()))
+			.child(field(
+				t!("set.patreon_session").into_owned(),
+				h_flex()
+					.gap_2()
+					.child(
+						div()
+							.flex_1()
+							.child(Input::new(&self.patreon).small().mask_toggle()),
+					)
+					.child(
+						Button::new("patreon-import")
+							.label(t!("set.patreon_import"))
+							.small()
+							.outline()
+							.loading(self.importing.is_some())
+							.disabled(self.importing.is_some())
+							.on_click(
+								cx.listener(|this, _, window, cx| this.ask_import(window, cx)),
+							),
+					),
+				cx,
+			))
+			.child(hint(t!("set.patreon_hint"), cx))
 			.child(section(t!("set.app").into_owned()))
 			.child(field(
 				t!("set.updates").into_owned(),

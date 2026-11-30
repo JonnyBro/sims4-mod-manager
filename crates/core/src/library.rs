@@ -318,6 +318,31 @@ impl Library {
 		Ok(())
 	}
 
+	/// Switching every file of a mod switches the mod itself, so a folder turned off in
+	/// Mods shows as an off mod in the library rather than one with all files off.
+	pub fn set_files_enabled(
+		&mut self,
+		id: &str,
+		paths: &[PathBuf],
+		enabled: bool,
+	) -> Result<(), Error> {
+		let covered: BTreeSet<PathBuf> = paths.iter().map(|p| mods::active_path(p)).collect();
+		let files = self.files(id);
+		let whole = !files.is_empty()
+			&& files
+				.iter()
+				.all(|f| covered.contains(&mods::active_path(f)));
+		if whole {
+			self.set_enabled(id, enabled)?;
+			if !enabled {
+				return Ok(());
+			}
+		}
+		paths
+			.iter()
+			.try_for_each(|path| self.set_file_enabled(id, path, enabled))
+	}
+
 	/// `relative` is the file's path in Mods, with or without the disabled suffix.
 	pub fn set_file_enabled(
 		&mut self,
@@ -1010,8 +1035,25 @@ pub struct Snapshot {
 	pub mods: Vec<ModInfo>,
 	pub profiles: Vec<String>,
 	pub active_profile: String,
-	/// Paths in Mods the manager laid out, to tell its files from the rest.
-	pub deployed: BTreeSet<PathBuf>,
+	/// Paths in Mods the manager laid out, and the mod each came from.
+	pub owners: BTreeMap<PathBuf, String>,
+}
+
+impl Snapshot {
+	pub fn get(&self, id: &str) -> Option<&ModInfo> {
+		self.mods.iter().find(|m| m.id == id)
+	}
+}
+
+/// One file of a library mod, relative to its folder and to Mods.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileInfo {
+	pub path: PathBuf,
+	pub enabled: bool,
+	/// The later mod whose file the game sees at this path instead.
+	pub lost_to: Option<String>,
+	/// Earlier mods whose file at this path this one hides.
+	pub hides: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1025,6 +1067,25 @@ pub struct ModInfo {
 	pub source: Option<Source>,
 	pub version: String,
 	pub added: i64,
+	pub file_list: Vec<FileInfo>,
+}
+
+impl ModInfo {
+	/// Files of this mod that hide another mod's file.
+	pub fn wins(&self) -> usize {
+		self.file_list
+			.iter()
+			.filter(|f| !f.hides.is_empty() && f.lost_to.is_none())
+			.count()
+	}
+
+	/// Files of this mod that another mod's file hides.
+	pub fn losses(&self) -> usize {
+		self.file_list
+			.iter()
+			.filter(|f| f.lost_to.is_some())
+			.count()
+	}
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1040,6 +1101,12 @@ pub enum Action {
 	},
 	/// Paths in Mods; the mod that owns each is found from its path.
 	SetFilesEnabled {
+		paths: Vec<PathBuf>,
+		enabled: bool,
+	},
+	/// Files of one mod, even where another mod's file hides them.
+	SetModFilesEnabled {
+		id: String,
 		paths: Vec<PathBuf>,
 		enabled: bool,
 	},
@@ -1144,13 +1211,22 @@ fn apply(
 		Action::Import | Action::Deploy => Ok(()),
 		Action::SetEnabled { id, enabled } => library.set_enabled(&id, enabled),
 		Action::SetFilesEnabled { paths, enabled } => {
-			paths
-				.iter()
-				.try_for_each(|path| match library.owner_of(path) {
-					Some(id) => library.set_file_enabled(&id, path, enabled),
-					None => Err(Error::MissingMod(path.display().to_string())),
-				})
+			let mut by_mod: BTreeMap<String, Vec<PathBuf>> = BTreeMap::new();
+			let mut missing = None;
+			for path in paths {
+				match library.owner_of(&path) {
+					Some(id) => by_mod.entry(id).or_default().push(path),
+					None => missing = Some(Error::MissingMod(path.display().to_string())),
+				}
+			}
+			by_mod
+				.into_iter()
+				.try_for_each(|(id, paths)| library.set_files_enabled(&id, &paths, enabled))
+				.and_then(|()| missing.map_or(Ok(()), Err))
 		}
+		Action::SetModFilesEnabled { id, paths, enabled } => paths
+			.iter()
+			.try_for_each(|path| library.set_file_enabled(&id, path, enabled)),
 		Action::Rename { id, name } => library.rename(&id, &name),
 		Action::MoveTo { id, index } => library.move_to(&id, index),
 		Action::Remove { id } => library.remove(&id),
@@ -1186,17 +1262,48 @@ fn apply(
 
 impl Library {
 	pub fn snapshot(&self) -> Snapshot {
-		let mods = self
-			.mods
+		let listed: Vec<(&LibMod, Vec<PathBuf>)> =
+			self.mods.iter().map(|m| (m, self.files(&m.id))).collect();
+		// Every enabled file by path, in order: the last one is what the game sees.
+		let mut by_path: BTreeMap<&Path, Vec<&str>> = BTreeMap::new();
+		for (m, files) in listed.iter().filter(|(m, _)| m.enabled) {
+			for file in files.iter().filter(|f| !m.disabled_files.contains(*f)) {
+				by_path.entry(file).or_default().push(&m.id);
+			}
+		}
+		let mods = listed
 			.iter()
-			.map(|m| {
-				let files = self.files(&m.id);
+			.map(|(m, files)| {
 				let dir = self.mod_dir(&m.id);
 				let size = files
 					.iter()
 					.filter_map(|f| std::fs::metadata(dir.join(f)).ok())
 					.map(|meta| meta.len())
 					.sum();
+				let file_list = files
+					.iter()
+					.map(|path| {
+						let enabled = m.enabled && !m.disabled_files.contains(path);
+						let holders = by_path.get(path.as_path()).cloned().unwrap_or_default();
+						let at = holders.iter().position(|id| *id == m.id);
+						let (lost_to, hides) = match at {
+							Some(at) => (
+								holders
+									.last()
+									.filter(|_| at + 1 < holders.len())
+									.map(|id| (*id).to_owned()),
+								holders[..at].iter().map(|id| (*id).to_owned()).collect(),
+							),
+							None => (None, Vec::new()),
+						};
+						FileInfo {
+							path: path.clone(),
+							enabled,
+							lost_to,
+							hides,
+						}
+					})
+					.collect();
 				ModInfo {
 					id: m.id.clone(),
 					name: m.name.clone(),
@@ -1207,6 +1314,7 @@ impl Library {
 					source: m.source.clone(),
 					version: m.version.clone(),
 					added: m.added,
+					file_list,
 				}
 			})
 			.collect();
@@ -1215,7 +1323,10 @@ impl Library {
 			mods,
 			profiles: self.profile_names(),
 			active_profile: self.active_profile.clone(),
-			deployed: self.deployed_paths(),
+			owners: load_deployed(&self.root)
+				.into_iter()
+				.map(|(path, file)| (path, file.mod_id))
+				.collect(),
 		}
 	}
 }

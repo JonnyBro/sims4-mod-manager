@@ -270,6 +270,13 @@ async fn run(
 			} => {
 				tokio::spawn(links::check(context.clone(), request, user_dir, key));
 			}
+			Command::ImportPatreonCookie { request } => {
+				let sink = context.sink.clone();
+				tokio::task::spawn_blocking(move || {
+					let result = crate::cookies::find("patreon.com", "session_id");
+					sink.emit(Event::CookieFound { request, result });
+				});
+			}
 			Command::LoadInstalled { user_dir } => curseforge::load_installed(&context, user_dir),
 			Command::CfWait {
 				key,

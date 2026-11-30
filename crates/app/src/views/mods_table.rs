@@ -24,11 +24,23 @@ const INDENT: f32 = 18.;
 
 const PREVIEW: usize = 0;
 const NAME: usize = 1;
-const KIND: usize = 2;
-const FILES: usize = 3;
-const SIZE: usize = 4;
-const MODIFIED: usize = 5;
-const PROBLEMS: usize = 6;
+const OWNER: usize = 2;
+const KIND: usize = 3;
+const FILES: usize = 4;
+const SIZE: usize = 5;
+const MODIFIED: usize = 6;
+const PROBLEMS: usize = 7;
+
+/// Whose files a row holds, with a library.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Owner {
+	/// No library, or an empty folder.
+	Unknown,
+	Outside,
+	Mod(String),
+	/// Files of several mods, or of mods and files outside the library.
+	Several,
+}
 
 pub struct Row {
 	pub id: NodeId,
@@ -51,13 +63,65 @@ pub struct ModsTable {
 	sort: Option<(usize, ColumnSort)>,
 	filter: String,
 	problems_only: bool,
+	/// Per node; empty without a library.
+	owners: Vec<Owner>,
+	/// Library mod names by id.
+	names: std::collections::HashMap<String, String>,
 }
 
 impl ModsTable {
 	pub fn set_tree(&mut self, tree: Arc<Tree>, mods_dir: PathBuf) {
 		self.tree = tree;
 		self.mods_dir = mods_dir;
+		self.owners.clear();
 		self.apply_filter();
+	}
+
+	/// Works out whose files each row holds; `None` when there is no library.
+	pub fn set_library(&mut self, library: Option<&s4mm_core::library::Snapshot>) {
+		let Some(library) = library else {
+			self.owners.clear();
+			self.names.clear();
+			return;
+		};
+		self.names = library
+			.mods
+			.iter()
+			.map(|m| (m.id.clone(), m.name.clone()))
+			.collect();
+		let nodes = &self.tree.nodes;
+		let mut owners = vec![Owner::Unknown; nodes.len()];
+		// Children always come after their parent, so going backwards sees them first.
+		for id in (0..nodes.len()).rev() {
+			let node = &nodes[id];
+			owners[id] = if node.is_folder() {
+				node.children
+					.iter()
+					.map(|&c| owners[c].clone())
+					.filter(|o| *o != Owner::Unknown)
+					.reduce(|a, b| if a == b { a } else { Owner::Several })
+					.unwrap_or(Owner::Unknown)
+			} else {
+				match library.owners.get(&node.path) {
+					Some(mod_id) => Owner::Mod(mod_id.clone()),
+					None => Owner::Outside,
+				}
+			};
+		}
+		self.owners = owners;
+	}
+
+	pub fn owner(&self, id: NodeId) -> &Owner {
+		self.owners.get(id).unwrap_or(&Owner::Unknown)
+	}
+
+	fn owner_name(&self, id: NodeId) -> String {
+		match self.owner(id) {
+			Owner::Unknown => String::new(),
+			Owner::Outside => t!("lib.outside").into_owned(),
+			Owner::Mod(mod_id) => self.names.get(mod_id).cloned().unwrap_or_default(),
+			Owner::Several => t!("mods.owner_several").into_owned(),
+		}
 	}
 
 	pub fn set_filter(&mut self, filter: &str, problems_only: bool) {
@@ -206,8 +270,8 @@ impl ModsTable {
 	fn sort_children(&self, children: &mut [NodeId]) {
 		let (col, sort) = self.sort.unwrap_or((NAME, ColumnSort::Default));
 		let nodes = &self.tree.nodes;
-		children.sort_by(|&a, &b| {
-			let (a, b) = (&nodes[a], &nodes[b]);
+		children.sort_by(|&a_id, &b_id| {
+			let (a, b) = (&nodes[a_id], &nodes[b_id]);
 			let folders = b.is_folder().cmp(&a.is_folder());
 			if folders != Ordering::Equal || sort == ColumnSort::Default {
 				return folders;
@@ -215,6 +279,7 @@ impl ModsTable {
 			let ordering = match col {
 				KIND => a.kind.cmp(&b.kind),
 				FILES => a.files.cmp(&b.files),
+				OWNER => self.owner_name(a_id).cmp(&self.owner_name(b_id)),
 				SIZE => a.size.cmp(&b.size),
 				MODIFIED => a.modified.cmp(&b.modified),
 				PROBLEMS => a.problems.cmp(&b.problems),
@@ -230,7 +295,7 @@ impl ModsTable {
 }
 
 impl Remembered for ModsTable {
-	const KEY: &'static str = "mods-tree";
+	const KEY: &'static str = "mods-folder";
 
 	fn widths_mut(&mut self) -> &mut SavedWidths {
 		&mut self.widths
@@ -239,7 +304,7 @@ impl Remembered for ModsTable {
 
 impl TableDelegate for ModsTable {
 	fn columns_count(&self, _: &App) -> usize {
-		7
+		8
 	}
 
 	fn rows_count(&self, _: &App) -> usize {
@@ -252,6 +317,9 @@ impl TableDelegate for ModsTable {
 			NAME => Column::new("name", t!("mods.col_name"))
 				.width(px(360.))
 				.min_width(px(160.))
+				.sortable(),
+			OWNER => Column::new("owner", t!("mods.col_owner"))
+				.width(px(180.))
 				.sortable(),
 			KIND => Column::new("kind", t!("mods.col_kind"))
 				.width(px(140.))
@@ -376,25 +444,6 @@ impl TableDelegate for ModsTable {
 							.when(off, |this| this.text_color(muted).line_through())
 							.child(node.name.clone()),
 					)
-					.when(
-						!node.is_folder()
-							&& self
-								.split_managed(id, cx)
-								.is_some_and(|(managed, _)| managed.is_empty()),
-						|this| {
-							this.child(
-								div()
-									.flex_shrink_0()
-									.px_1p5()
-									.rounded(theme.radius)
-									.border_1()
-									.border_color(theme.border)
-									.text_xs()
-									.text_color(muted)
-									.child(t!("lib.unmanaged").into_owned()),
-							)
-						},
-					)
 					.when(node.disabled > 0, |this| {
 						let tag = if off && !node.is_folder() {
 							t!("mods.tag_off").into_owned()
@@ -414,6 +463,14 @@ impl TableDelegate for ModsTable {
 								.child(tag),
 						)
 					})
+					.into_any_element()
+			}
+			OWNER => {
+				let outside = matches!(self.owner(id), Owner::Outside | Owner::Several);
+				div()
+					.truncate()
+					.when(outside, |this| this.text_color(muted))
+					.child(self.owner_name(id))
 					.into_any_element()
 			}
 			KIND => div()
@@ -479,7 +536,9 @@ impl TableDelegate for ModsTable {
 		};
 		let folder = node.is_folder();
 		let mut menu = menu;
-		if node.disabled < node.files {
+		// Library mods are switched in the list; only files outside it are switched here.
+		let switchable = !has_managed;
+		if switchable && node.disabled < node.files {
 			let label = if folder {
 				t!("mods.menu_disable_all")
 			} else {
@@ -491,7 +550,7 @@ impl TableDelegate for ModsTable {
 					.on_click(toggle(false)),
 			);
 		}
-		if node.disabled > 0 {
+		if switchable && node.disabled > 0 {
 			let label = if folder {
 				t!("mods.menu_enable_all")
 			} else {
@@ -613,6 +672,7 @@ impl TableDelegate for ModsTable {
 		};
 		match col_ix {
 			NAME => node.name.clone(),
+			OWNER => self.owner_name(self.row_id(row_ix).unwrap_or(Tree::ROOT)),
 			KIND => kind_label(node.kind),
 			FILES => node.files.to_string(),
 			SIZE => format_size(node.size),

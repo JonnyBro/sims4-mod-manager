@@ -4,6 +4,7 @@ pub mod curseforge;
 pub mod game;
 mod library;
 pub mod link_choice;
+mod mod_details;
 pub mod mods;
 mod mods_table;
 pub mod settings;

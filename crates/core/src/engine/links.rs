@@ -19,7 +19,7 @@ pub(super) async fn install(
 	pick: Option<String>,
 ) {
 	let url = url.trim().to_owned();
-	let planned = match crate::net::Client::with_cookies() {
+	let planned = match client(&context) {
 		Ok(client) => links::plan(&client, &url, pick.as_deref())
 			.await
 			.map(|plan| (client, plan))
@@ -288,7 +288,7 @@ pub(super) async fn check(
 			Source::Curseforge { .. } => None,
 		})
 		.collect();
-	let client = match crate::net::Client::with_cookies() {
+	let client = match client(&context) {
 		Ok(client) => Some(client),
 		Err(e) => {
 			task.line(e.to_string());
@@ -370,4 +370,15 @@ async fn check_curseforge(
 			})
 		})
 		.collect()
+}
+
+/// A client that carries the person's Patreon sign-in, if they gave one.
+fn client(context: &Context) -> crate::net::Result<crate::net::Client> {
+	let session = context.settings.patreon_session.trim();
+	let preset: Vec<(&str, String)> = if session.is_empty() {
+		Vec::new()
+	} else {
+		vec![("https://www.patreon.com", format!("session_id={session}"))]
+	};
+	crate::net::Client::with_cookies(&preset)
 }

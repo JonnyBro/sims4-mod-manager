@@ -11,6 +11,7 @@ aes = "0.9.4"
 directories = "6.0.0"
 flate2 = "1.1.11"
 reqwest = { version = "0.13.5", features = ["cookies"] }
+rusqlite = { version = "0.43.0", features = ["bundled"] }
 rust-i18n = "4.2.4"
 rustix = { version = "1.1.6", features = ["fs"] }
 serde = { version = "1.0.229", features = ["derive"] }

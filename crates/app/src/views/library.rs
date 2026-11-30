@@ -17,7 +17,7 @@ use s4mm_core::engine::{Found, RequestId, Suggestion};
 use s4mm_core::installed::Source;
 use s4mm_core::library::{Action, ModInfo};
 
-use crate::model::{EngineEvent, Model};
+use crate::model::{EngineEvent, Model, Mods, OUTSIDE};
 use crate::theme::Mono;
 use crate::widgets::{self, format_date, format_size, hint};
 
@@ -447,7 +447,101 @@ impl LibraryPanel {
 		);
 	}
 
-	fn row(&self, ix: usize, count: usize, info: &ModInfo, cx: &mut Context<Self>) -> AnyElement {
+	/// Overlap and problem marks after the name, like the flags column of MO2.
+	fn flags(
+		&self,
+		ix: usize,
+		info: &ModInfo,
+		problems: usize,
+		cx: &mut Context<Self>,
+	) -> Vec<AnyElement> {
+		let theme = cx.theme().clone();
+		let flag = |id: (&'static str, usize), icon: IconName, color: Hsla, tip: String| {
+			div()
+				.id(id)
+				.flex_shrink_0()
+				.child(Icon::new(icon).small().text_color(color))
+				.tooltip(move |window, cx| {
+					gpui_kit::component::tooltip::Tooltip::new(tip.clone()).build(window, cx)
+				})
+				.into_any_element()
+		};
+		let mut out = Vec::new();
+		let (wins, losses) = (info.wins(), info.losses());
+		if wins > 0 {
+			out.push(flag(
+				("lib-flag-wins", ix),
+				IconName::ArrowUp,
+				theme.success,
+				t!("lib.flag_wins", n = wins).into_owned(),
+			));
+		}
+		if losses > 0 {
+			out.push(flag(
+				("lib-flag-losses", ix),
+				IconName::ArrowDown,
+				theme.danger,
+				t!("lib.flag_losses", n = losses).into_owned(),
+			));
+		}
+		if problems > 0 {
+			out.push(flag(
+				("lib-flag-problems", ix),
+				IconName::TriangleAlert,
+				theme.warning,
+				t!("lib.flag_problems", n = problems).into_owned(),
+			));
+		}
+		out
+	}
+
+	fn outside_row(&self, count: usize, cx: &mut Context<Self>) -> AnyElement {
+		let theme = cx.theme().clone();
+		let selected = self.model.read(cx).selected_mod.as_deref() == Some(OUTSIDE);
+		h_flex()
+			.id("lib-outside")
+			.gap_2()
+			.pl_2()
+			.pr_5()
+			.py_1p5()
+			.border_b_1()
+			.border_color(theme.border)
+			.cursor_pointer()
+			.when(selected, |this| this.bg(theme.primary.opacity(0.1)))
+			.on_click(cx.listener(|this, _, _, cx| {
+				this.model
+					.update(cx, |m, cx| m.select_mod(Some(OUTSIDE.to_owned()), true, cx));
+			}))
+			.child(div().w(px(16.)).flex_shrink_0())
+			.child(
+				div()
+					.flex_1()
+					.min_w_0()
+					.truncate()
+					.italic()
+					.text_color(theme.muted_foreground)
+					.child(t!("lib.outside").into_owned()),
+			)
+			.child(
+				div()
+					.flex_shrink_0()
+					.text_sm()
+					.text_color(theme.muted_foreground)
+					.child(t!("details.n_files", n = count).into_owned()),
+			)
+			.into_any_element()
+	}
+
+	fn row(
+		&self,
+		ix: usize,
+		count: usize,
+		info: &ModInfo,
+		problems: usize,
+		cx: &mut Context<Self>,
+	) -> AnyElement {
+		let selected = self.model.read(cx).selected_mod.as_deref() == Some(info.id.as_str());
+		let select_id = info.id.clone();
 		let theme = cx.theme().clone();
 		let muted = theme.muted_foreground;
 		let id = info.id.clone();
@@ -464,6 +558,13 @@ impl LibraryPanel {
 		let toggle_id = id.clone();
 		h_flex()
 			.id(("lib-row", ix))
+			.cursor_pointer()
+			.when(selected, |this| this.bg(theme.primary.opacity(0.1)))
+			.on_click(cx.listener(move |this, _, _, cx| {
+				let id = select_id.clone();
+				this.model
+					.update(cx, |m, cx| m.select_mod(Some(id), true, cx));
+			}))
 			.gap_2()
 			.pl_2()
 			// Room for the scrollbar, so the menu button is not under it.
@@ -524,6 +625,7 @@ impl LibraryPanel {
 							cx,
 						))
 					})
+					.children(self.flags(ix, info, problems, cx))
 					.children(self.pending_badge(ix, info, cx)),
 			)
 			.child(
@@ -786,12 +888,28 @@ impl Render for LibraryPanel {
 						)
 					}),
 			);
+		// Problems the folder scan found, counted per mod that laid out the file.
+		let mut problems: HashMap<String, usize> = HashMap::new();
+		if let Mods::Ready(scan) = &self.model.read(cx).mods {
+			for file in scan.mods.iter().flat_map(|m| &m.files) {
+				if file.problem.is_some()
+					&& let Some(owner) = library.owners.get(&file.path)
+				{
+					*problems.entry(owner.clone()).or_default() += 1;
+				}
+			}
+		}
+		let outside = self.model.read(cx).outside_files().len();
 		let mut list = v_flex();
 		for (ix, info) in library.mods.iter().enumerate() {
 			if !filter.is_empty() && !info.name.to_lowercase().contains(&filter) {
 				continue;
 			}
-			list = list.child(self.row(ix, count, info, cx));
+			let n = problems.get(&info.id).copied().unwrap_or(0);
+			list = list.child(self.row(ix, count, info, n, cx));
+		}
+		if outside > 0 {
+			list = list.child(self.outside_row(outside, cx));
 		}
 		v_flex()
 			.size_full()

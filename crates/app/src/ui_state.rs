@@ -31,8 +31,8 @@ pub struct ConflictsPrefs {
 #[serde(default)]
 pub struct ModsPrefs {
 	pub problems_only: bool,
-	/// With a library, show the Mods folder tree instead of the library list.
-	pub show_folder: bool,
+	/// The right panel shows the selected mod instead of the Mods folder.
+	pub mod_tab: bool,
 }
 
 impl Default for UiState {

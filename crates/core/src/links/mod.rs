@@ -2,6 +2,7 @@
 
 mod html;
 mod mega;
+mod patreon;
 mod sites;
 
 pub(crate) use html::percent_decode;
@@ -50,6 +51,8 @@ pub enum Host {
 	/// Mod sites whose pages lead to a file host.
 	Synthira,
 	AqxaroMods,
+	/// Posts whose attachments and text lead to files.
+	Patreon,
 	/// Any other address, tried as a plain download.
 	Direct,
 }
@@ -66,6 +69,7 @@ impl Host {
 			Self::ModsFire => "ModsFire",
 			Self::Synthira => "Synthira",
 			Self::AqxaroMods => "AqxaroMods",
+			Self::Patreon => "Patreon",
 			Self::Direct => "",
 		}
 	}
@@ -87,6 +91,7 @@ pub fn host_of(text: &str) -> Option<Host> {
 		"modsfire.com" => Host::ModsFire,
 		"synthira.ru" => Host::Synthira,
 		"aqxaromods.com" => Host::AqxaroMods,
+		"patreon.com" => Host::Patreon,
 		h if h.starts_with("disk.yandex.") || h.starts_with("disk.360.yandex.") => Host::YandexDisk,
 		_ => Host::Direct,
 	};
@@ -161,14 +166,17 @@ pub struct Target {
 pub async fn plan(client: &Client, text: &str, pick: Option<&str>) -> Result<Plan> {
 	let url = parse(text)?;
 	let host = host_of(text).unwrap_or(Host::Direct);
-	if !matches!(host, Host::Synthira | Host::AqxaroMods) {
+	if !matches!(host, Host::Synthira | Host::AqxaroMods | Host::Patreon) {
 		return Ok(Plan::Go(Target {
 			link: url.to_string(),
 			page: None,
 			pick: None,
 		}));
 	}
-	let page = sites::read(client, &url, host).await?;
+	let page = match host {
+		Host::Patreon => patreon::read(client, &url).await?,
+		_ => sites::read(client, &url, host).await?,
+	};
 	// A pick may ask for its file as a mod of its own.
 	let (separate, wanted) = match pick.and_then(|p| p.strip_prefix(SEPARATE)) {
 		Some(rest) => (true, Some(rest)),
@@ -255,7 +263,9 @@ async fn resolve_file(client: &Client, url: &Url, host: Host) -> Result<Resolved
 		Host::YandexDisk => yandex(client, &url).await?,
 		Host::ModsFire => modsfire(client, &url).await?,
 		// Site pages never lead to other site pages.
-		Host::Synthira | Host::AqxaroMods => return Err(Error::Unsupported(url.to_string())),
+		Host::Synthira | Host::AqxaroMods | Host::Patreon => {
+			return Err(Error::Unsupported(url.to_string()));
+		}
 		Host::Direct => Resolved {
 			host,
 			title: last_segment(&url).unwrap_or_default(),

@@ -212,3 +212,21 @@ link.check_done:
 link.check_cf_failed:
   en: "Could not check CurseForge mods: %{error}"
   ru: "Не удалось проверить моды с CurseForge: %{error}"
+link.patreon_locked:
+  en: "the post is for paying patrons only, and signing in to Patreon is not supported yet"
+  ru: "пост только для платных подписчиков, а вход в аккаунт Patreon пока не поддерживается"
+link.patreon_attachments:
+  en: "Attachments"
+  ru: "Вложения"
+cookie.not_found:
+  en: "No browser has a %{domain} sign-in. Sign in on the site in your browser and try again."
+  ru: "Ни в одном браузере нет входа на %{domain}. Войдите на сайт в браузере и попробуйте снова."
+cookie.not_found_errors:
+  en: "No %{domain} sign-in was found. Some browsers could not be read: %{errors}"
+  ru: "Вход на %{domain} не найден. Некоторые браузеры прочитать не удалось: %{errors}"
+cookie.unknown_format:
+  en: "the cookie is stored in an unknown way"
+  ru: "кука сохранена в незнакомом формате"
+cookie.keyring:
+  en: "could not get the cookie password of %{browser} from KWallet or the keyring"
+  ru: "не удалось получить пароль кук %{browser} из KWallet или хранилища паролей"

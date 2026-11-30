@@ -130,6 +130,21 @@ pub fn decode_entities(text: &str) -> String {
 			"quot" => Some('"'),
 			"apos" => Some('\''),
 			"nbsp" => Some(' '),
+			"laquo" => Some('\u{ab}'),
+			"raquo" => Some('\u{bb}'),
+			"ndash" => Some('\u{2013}'),
+			"mdash" => Some('\u{2014}'),
+			"hellip" => Some('\u{2026}'),
+			"lsquo" => Some('\u{2018}'),
+			"rsquo" => Some('\u{2019}'),
+			"ldquo" => Some('\u{201c}'),
+			"rdquo" => Some('\u{201d}'),
+			"bull" => Some('\u{2022}'),
+			"middot" => Some('\u{b7}'),
+			"times" => Some('\u{d7}'),
+			"copy" => Some('\u{a9}'),
+			"reg" => Some('\u{ae}'),
+			"trade" => Some('\u{2122}'),
 			_ => entity
 				.strip_prefix("#x")
 				.or_else(|| entity.strip_prefix("#X"))
@@ -225,6 +240,10 @@ mod tests {
 	#[test]
 	fn percent() {
 		assert_eq!(percent_decode("Mod%20One%D0%AF.zip"), "Mod OneЯ.zip");
+		assert_eq!(
+			decode_entities("a &raquo; b &mdash; c"),
+			"a \u{bb} b \u{2014} c"
+		);
 		assert_eq!(
 			percent_encode("https://disk.yandex.ru/d/a b"),
 			"https%3A%2F%2Fdisk.yandex.ru%2Fd%2Fa%20b"

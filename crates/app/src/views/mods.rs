@@ -22,6 +22,7 @@ use s4mm_core::tree::Tree;
 
 use super::columns::new_table;
 use super::library::LibraryPanel;
+use super::mod_details::ModDetails;
 use super::mods_table::{self, ModsTable};
 use crate::cli::problem_text;
 use crate::model::{Model, Mods};
@@ -36,8 +37,10 @@ pub struct ModsView {
 	link_input: Entity<InputState>,
 	table: Entity<TableState<ModsTable>>,
 	library: Entity<LibraryPanel>,
+	details: Entity<ModDetails>,
 	/// The list the table shows, to refill it only when a new scan arrives.
 	shown: Option<Arc<ModList>>,
+	shown_library: Option<Arc<s4mm_core::library::Snapshot>>,
 	selected: Option<usize>,
 	_subscriptions: Vec<Subscription>,
 }
@@ -59,6 +62,18 @@ impl ModsView {
 			cx.subscribe(&table, |this, table, event: &TableEvent, cx| match event {
 				TableEvent::SelectRow(row) => {
 					this.selected = Some(*row);
+					// A file of a library mod picks that mod in the list.
+					let owner = table.read(cx).delegate().row_id(*row).and_then(|id| {
+						match table.read(cx).delegate().owner(id) {
+							mods_table::Owner::Mod(mod_id) => Some(mod_id.clone()),
+							mods_table::Owner::Outside => Some(crate::model::OUTSIDE.to_owned()),
+							_ => None,
+						}
+					});
+					if owner.is_some() {
+						this.model
+							.update(cx, |m, cx| m.select_mod(owner, false, cx));
+					}
 					cx.notify();
 				}
 				TableEvent::DoubleClickedRow(row) => {
@@ -87,7 +102,10 @@ impl ModsView {
 			}),
 		];
 		let library = cx.new(|cx| LibraryPanel::new(model.clone(), window, cx));
+		let details = cx.new(|cx| ModDetails::new(model.clone(), cx));
 		let mut view = Self {
+			details,
+			shown_library: None,
 			model,
 			search,
 			profile_name,
@@ -112,7 +130,21 @@ impl ModsView {
 			(None, None) => false,
 			_ => true,
 		};
+		let library = self.model.read(cx).library.clone();
+		let library_changed = match (&library, &self.shown_library) {
+			(Some(a), Some(b)) => !Arc::ptr_eq(a, b),
+			(None, None) => false,
+			_ => true,
+		};
+		if library_changed && !changed {
+			self.shown_library = library.clone();
+			self.table.update(cx, |table, cx| {
+				table.delegate_mut().set_library(library.as_deref());
+				table.refresh(cx);
+			});
+		}
 		if changed {
+			self.shown_library = library.clone();
 			self.shown = list.clone();
 			self.selected = None;
 			let tree = Arc::new(list.as_deref().map(Tree::build).unwrap_or_default());
@@ -126,6 +158,7 @@ impl ModsView {
 			self.table.update(cx, |table, cx| {
 				table.clear_selection(cx);
 				table.delegate_mut().set_tree(tree, mods_dir);
+				table.delegate_mut().set_library(library.as_deref());
 				table.refresh(cx);
 			});
 		}
@@ -324,26 +357,13 @@ impl ModsView {
 			.into_any_element()
 	}
 
-	/// The search and the problems filter belong to the folder tree only.
-	fn toolbar(&self, library_view: bool, cx: &mut Context<Self>) -> impl IntoElement {
+	fn toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
 		let model = self.model.read(cx);
 		let has_game = model.game.is_some();
 		let scanning = model.scanning;
 		let mods_dir = model.game.as_ref().map(|g| g.mods_dir());
-		let problems_only = model.ui.mods.problems_only;
 		h_flex()
 			.gap_2()
-			.when(!library_view, |this| {
-				this.child(div().w(px(280.)).child(Input::new(&self.search).small()))
-					.child(
-						Checkbox::new("problems-only")
-							.label(t!("mods.problems_only").into_owned())
-							.checked(problems_only)
-							.on_click(cx.listener(|this, checked: &bool, _, cx| {
-								this.set_problems_only(*checked, cx);
-							})),
-					)
-			})
 			.child(div().flex_1())
 			.child(self.profile_button(cx))
 			.child(
@@ -554,13 +574,28 @@ impl ModsView {
 					problems = list.problems()
 				)
 				.into_owned();
-				let banner = self.resource_cfg_banner(list.resource_cfg, cx);
-				let mods_off = self.mods_off_banner(cx);
+				let problems_only = model.ui.mods.problems_only;
 				v_flex()
 					.size_full()
 					.gap_2()
-					.children(mods_off)
-					.children(banner)
+					.child(
+						h_flex()
+							.gap_2()
+							.child(
+								div()
+									.flex_1()
+									.max_w(px(280.))
+									.child(Input::new(&self.search).small()),
+							)
+							.child(
+								Checkbox::new("problems-only")
+									.label(t!("mods.problems_only").into_owned())
+									.checked(problems_only)
+									.on_click(cx.listener(|this, checked: &bool, _, cx| {
+										this.set_problems_only(*checked, cx);
+									})),
+							),
+					)
 					.child(
 						h_flex()
 							.gap_1()
@@ -664,36 +699,40 @@ impl ModsView {
 		);
 	}
 
-	fn view_tabs(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-		let model = self.model.read(cx);
-		let library = model.library.as_ref()?;
-		let folder = model.ui.mods.show_folder;
-		let set = |show_folder: bool| {
+	fn side_tabs(&self, cx: &mut Context<Self>) -> AnyElement {
+		let mod_tab = self.model.read(cx).ui.mods.mod_tab;
+		let set = |mod_tab: bool| {
 			move |this: &mut Self, _: &ClickEvent, _: &mut Window, cx: &mut Context<Self>| {
 				this.model.update(cx, |m, cx| {
-					m.ui.mods.show_folder = show_folder;
+					m.ui.mods.mod_tab = mod_tab;
 					m.save_ui();
 					cx.notify();
 				});
 			}
 		};
-		Some(
-			h_flex()
-				.gap_1()
-				.child(
-					widgets::choice(
-						"mods-tab-library",
-						t!("lib.tab", n = library.mods.len()),
-						!folder,
-					)
+		h_flex()
+			.gap_1()
+			.child(
+				widgets::choice("mods-side-folder", t!("lib.tab_folder"), !mod_tab)
 					.on_click(cx.listener(set(false))),
-				)
-				.child(
-					widgets::choice("mods-tab-folder", t!("lib.tab_folder"), folder)
-						.on_click(cx.listener(set(true))),
-				)
-				.into_any_element(),
-		)
+			)
+			.child(
+				widgets::choice("mods-side-mod", t!("lib.tab_mod"), mod_tab)
+					.on_click(cx.listener(set(true))),
+			)
+			.into_any_element()
+	}
+
+	fn banners(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+		let cfg = match &self.model.read(cx).mods {
+			Mods::Ready(list) => list.resource_cfg,
+			_ => ResourceCfg::Default,
+		};
+		self.mods_off_banner(cx)
+			.into_iter()
+			.chain(self.resource_cfg_banner(cfg, cx))
+			.chain(self.import_banner(cx))
+			.collect()
 	}
 }
 
@@ -701,9 +740,41 @@ impl Render for ModsView {
 	fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
 		let model = self.model.read(cx);
 		let subtitle = model.game.as_ref().map(crate::shell::short_mods_dir);
-		let library_view = model.library.is_some() && !model.ui.mods.show_folder;
-		let body = if library_view {
-			self.library.clone().into_any_element()
+		let has_library = model.library.is_some();
+		let mod_tab = model.ui.mods.mod_tab;
+		let theme = cx.theme().clone();
+		// The list on the left is where mods are switched; the right side only shows.
+		let content = if has_library {
+			let side = if mod_tab {
+				self.details.clone().into_any_element()
+			} else {
+				self.body(cx)
+			};
+			h_flex()
+				.size_full()
+				.gap_4()
+				.items_start()
+				.child(
+					div()
+						.h_full()
+						.flex_basis(relative(0.55))
+						.flex_shrink_0()
+						.min_w_0()
+						.child(self.library.clone()),
+				)
+				.child(
+					v_flex()
+						.h_full()
+						.flex_1()
+						.min_w_0()
+						.gap_2()
+						.pl_4()
+						.border_l_1()
+						.border_color(theme.border)
+						.child(self.side_tabs(cx))
+						.child(div().flex_1().min_h_0().child(side)),
+				)
+				.into_any_element()
 		} else {
 			self.body(cx)
 		};
@@ -712,9 +783,8 @@ impl Render for ModsView {
 			.p_5()
 			.gap_4()
 			.child(page_header(t!("page.mods").into_owned(), subtitle, cx))
-			.child(self.toolbar(library_view, cx))
-			.children(self.view_tabs(cx))
-			.children(self.import_banner(cx))
-			.child(div().flex_1().min_h_0().child(body))
+			.child(self.toolbar(cx))
+			.children(self.banners(cx))
+			.child(div().flex_1().min_h_0().child(content))
 	}
 }
