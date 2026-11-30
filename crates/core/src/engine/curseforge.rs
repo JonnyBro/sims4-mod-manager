@@ -123,19 +123,31 @@ async fn install_inner(
 
 	let mods_dir = user_dir.join("Mods");
 	let unpack_dir = work_dir.join("unpack");
+	let site = (
+		Source::Curseforge {
+			mod_id: item.id,
+			file_id: file.id,
+		},
+		item.name.clone(),
+		file.display_name.clone(),
+	);
 	let report = {
 		let task = task.clone();
 		let archive = archive.clone();
 		let mods_dir = mods_dir.clone();
 		tokio::task::spawn_blocking(move || {
 			let mut log = |line: String| task.line(line);
-			crate::install::install(&mods_dir, &archive, &unpack_dir, &mut log, &|| {
-				task.is_cancelled()
-			})
+			crate::library::install_any(
+				&mods_dir,
+				&archive,
+				&unpack_dir,
+				&mut log,
+				&|| task.is_cancelled(),
+				Some(site),
+			)
 		})
 		.await
-		.map_err(|e| e.to_string())?
-		.map_err(|e| e.to_string())?
+		.map_err(|e| e.to_string())??
 	};
 	let _ = std::fs::remove_dir_all(&work_dir);
 	task.line(t!(
@@ -163,4 +175,54 @@ async fn install_inner(
 		},
 	)
 	.map_err(|e| e.to_string())
+}
+
+/// Ties a library mod to a CurseForge mod; the first update check then offers its newest file.
+pub(super) async fn link(
+	context: Context,
+	key: String,
+	user_dir: PathBuf,
+	id: String,
+	text: String,
+) {
+	let found = match api(key) {
+		Ok(api) => api.find(&text).await.map_err(|e| e.to_string()),
+		Err(e) => Err(e),
+	};
+	let action = match found {
+		Ok(Some(item)) => crate::library::Action::SetSource {
+			id,
+			source: Some(Source::Curseforge {
+				mod_id: item.id,
+				file_id: 0,
+			}),
+			version: String::new(),
+		},
+		Ok(None) => {
+			context.sink.emit(Event::FilesChanged {
+				errors: vec![t!("cf.not_found", text = text).into_owned()],
+			});
+			return;
+		}
+		Err(e) => {
+			context.sink.emit(Event::FilesChanged { errors: vec![e] });
+			return;
+		}
+	};
+	let paths = context.paths.clone();
+	let sink = context.sink.clone();
+	let _ = tokio::task::spawn_blocking(move || {
+		let outcome = crate::library::run(&paths, &user_dir, action);
+		sink.emit(Event::Library {
+			user_dir,
+			snapshot: outcome.snapshot.map(Arc::new),
+			blocked: outcome.blocked,
+		});
+		if !outcome.errors.is_empty() {
+			sink.emit(Event::FilesChanged {
+				errors: outcome.errors,
+			});
+		}
+	})
+	.await;
 }

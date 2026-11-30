@@ -70,6 +70,20 @@ impl ModsTable {
 		self.model = Some(model);
 	}
 
+	/// With a library: which files under `id` it laid out, and which it does not own.
+	fn split_managed(&self, id: NodeId, cx: &App) -> Option<(Vec<PathBuf>, Vec<PathBuf>)> {
+		let model = self.model.as_ref()?.upgrade()?;
+		let model = model.read(cx);
+		model.library.as_ref()?;
+		let (managed, loose) = self
+			.tree
+			.files_under(id)
+			.into_iter()
+			.map(|f| f.path.clone())
+			.partition(|p| model.is_managed(p));
+		Some((managed, loose))
+	}
+
 	pub fn tree(&self) -> &Tree {
 		&self.tree
 	}
@@ -362,6 +376,25 @@ impl TableDelegate for ModsTable {
 							.when(off, |this| this.text_color(muted).line_through())
 							.child(node.name.clone()),
 					)
+					.when(
+						!node.is_folder()
+							&& self
+								.split_managed(id, cx)
+								.is_some_and(|(managed, _)| managed.is_empty()),
+						|this| {
+							this.child(
+								div()
+									.flex_shrink_0()
+									.px_1p5()
+									.rounded(theme.radius)
+									.border_1()
+									.border_color(theme.border)
+									.text_xs()
+									.text_color(muted)
+									.child(t!("lib.unmanaged").into_owned()),
+							)
+						},
+					)
 					.when(node.disabled > 0, |this| {
 						let tag = if off && !node.is_folder() {
 							t!("mods.tag_off").into_owned()
@@ -413,6 +446,8 @@ impl TableDelegate for ModsTable {
 		let Some(id) = self.row_id(row_ix) else {
 			return menu;
 		};
+		let split = self.split_managed(id, cx);
+		let has_managed = split.as_ref().is_some_and(|(m, _)| !m.is_empty());
 		let node = &self.tree.nodes[id];
 		let path = self.mods_dir.join(&node.path);
 		let name = node.name.clone();
@@ -475,7 +510,8 @@ impl TableDelegate for ModsTable {
 			.filter(|f| matches!(f.problem, Some(Problem::TooDeep { .. })))
 			.map(|f| f.path.clone())
 			.collect();
-		if !too_deep.is_empty() {
+		// Moving a library file in Mods would only make the library lay it out again.
+		if !too_deep.is_empty() && !has_managed {
 			let model = self.model.clone();
 			menu = menu.item(
 				PopupMenuItem::new(t!("mods.menu_fix_depth"))
@@ -484,6 +520,36 @@ impl TableDelegate for ModsTable {
 						if let Some(model) = &model {
 							let files = too_deep.clone();
 							let _ = model.update(cx, |m, _| m.fix_depth(files));
+						}
+					}),
+			);
+		}
+		if let Some((_, loose)) = &split
+			&& !loose.is_empty()
+		{
+			let model = self.model.clone();
+			let files = loose.clone();
+			let mod_name = if node.is_folder() {
+				node.path
+					.file_name()
+					.map(|n| n.to_string_lossy().into_owned())
+					.unwrap_or_else(|| node.name.clone())
+			} else {
+				s4mm_core::mods::active_path(&node.path)
+					.file_stem()
+					.map(|n| n.to_string_lossy().into_owned())
+					.unwrap_or_default()
+			};
+			menu = menu.item(
+				PopupMenuItem::new(t!("lib.adopt", n = loose.len()))
+					.icon(Icon::new(IconName::Package))
+					.on_click(move |_, _, cx| {
+						if let Some(model) = &model {
+							let action = s4mm_core::library::Action::Adopt {
+								name: mod_name.clone(),
+								files: files.clone(),
+							};
+							let _ = model.update(cx, |m, _| m.library_action(action));
 						}
 					}),
 			);
@@ -524,6 +590,9 @@ impl TableDelegate for ModsTable {
 					cx.write_to_clipboard(ClipboardItem::new_string(name.clone()));
 				}),
 			);
+		if has_managed {
+			return menu;
+		}
 		let model = self.model.clone();
 		let relative = node.path.clone();
 		menu.separator().item(

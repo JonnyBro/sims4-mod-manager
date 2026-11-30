@@ -196,6 +196,21 @@ impl Api {
 		})
 	}
 
+	/// A mod by its link or id; the link's last part is the mod's slug.
+	pub async fn find(&self, text: &str) -> Result<Option<Mod>, net::Error> {
+		let text = text.trim().trim_end_matches('/');
+		if let Ok(id) = text.parse::<u64>() {
+			return Ok(self.mods(&[id]).await?.into_iter().next());
+		}
+		let slug = text.rsplit('/').next().unwrap_or(text);
+		let url = format!(
+			"{API}/mods/search?gameId={GAME_ID}&slug={}&pageSize=1",
+			encode(slug)
+		);
+		let response: SearchResponse = parse(&self.client.get(&url, &self.headers()).await?)?;
+		Ok(response.data.into_iter().next())
+	}
+
 	pub async fn mods(&self, ids: &[u64]) -> Result<Vec<Mod>, net::Error> {
 		if ids.is_empty() {
 			return Ok(Vec::new());

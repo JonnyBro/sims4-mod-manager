@@ -8,7 +8,8 @@ use std::time::{Duration, Instant};
 use gpui_kit::*;
 use s4mm_core::conflicts::Report as ConflictReport;
 use s4mm_core::engine::{RequestId, TaskId, TaskSnapshot, TaskState};
-use s4mm_core::installed::Record as InstalledRecord;
+use s4mm_core::installed::{Record as InstalledRecord, Source};
+use s4mm_core::library::{Action as LibraryAction, Snapshot};
 use s4mm_core::maintenance::{Action as GameAction, GameState};
 use s4mm_core::mods::ModList;
 use s4mm_core::profiles::{Action, GameProfiles};
@@ -63,6 +64,17 @@ pub struct TaskView {
 /// An engine event that only the pages know what to do with.
 pub struct EngineEvent(pub Event);
 
+/// A mod tied to a site, for the CurseForge page.
+#[derive(Debug, Clone)]
+pub struct SiteMod {
+	pub name: String,
+	pub version: String,
+	pub mod_id: u64,
+	/// 0 when the mod was tied by hand and the installed file is not known.
+	pub file_id: u64,
+	pub files: usize,
+}
+
 pub struct TaskFinished {
 	pub snapshot: TaskSnapshot,
 	pub took: Duration,
@@ -93,8 +105,11 @@ pub struct Model {
 	pub game: Option<Game>,
 	pub mods: Mods,
 	pub profiles: Option<Arc<GameProfiles>>,
-	/// Mods of the current game that came from a site.
+	/// Mods of the current game that came from a site, when it has no library.
 	pub installed: Arc<Vec<InstalledRecord>>,
+	/// The current game's mod library; `None` until loaded or when there is none.
+	pub library: Option<Arc<Snapshot>>,
+	pub library_loaded: bool,
 	pub game_state: Option<Arc<GameState>>,
 	pub conflicts: Conflicts,
 	conflicts_request: Option<RequestId>,
@@ -124,6 +139,8 @@ impl Model {
 			mods: Mods::None,
 			profiles: None,
 			installed: Arc::default(),
+			library: None,
+			library_loaded: false,
 			game_state: None,
 			conflicts: Conflicts::NotChecked,
 			conflicts_request: None,
@@ -148,6 +165,8 @@ impl Model {
 			self.mods = Mods::None;
 			self.profiles = None;
 			self.installed = Arc::default();
+			self.library = None;
+			self.library_loaded = false;
 			self.game_state = None;
 			self.conflicts = Conflicts::NotChecked;
 			self.conflicts_request = None;
@@ -162,6 +181,7 @@ impl Model {
 					user_dir: game.user_dir.clone(),
 				});
 			}
+			self.library_action(LibraryAction::Load);
 			self.check_version(cx);
 		}
 		if self.settings.current_game != dir {
@@ -190,7 +210,20 @@ impl Model {
 	}
 
 	/// Turns files of the current game on or off, then reads the Mods folder again.
+	/// Library files are turned off in the library; others get the disabled suffix.
 	pub fn set_enabled(&mut self, files: Vec<PathBuf>, enabled: bool) {
+		let (managed, loose): (Vec<_>, Vec<_>) =
+			files.into_iter().partition(|f| self.is_managed(f));
+		if !managed.is_empty() {
+			self.library_action(LibraryAction::SetFilesEnabled {
+				paths: managed,
+				enabled,
+			});
+		}
+		let files = loose;
+		if files.is_empty() {
+			return;
+		}
 		if let Some(game) = &self.game {
 			self.send(Command::SetEnabled {
 				mods_dir: game.mods_dir(),
@@ -267,6 +300,58 @@ impl Model {
 		self.conflicts_request.is_some()
 	}
 
+	pub fn library_action(&mut self, action: LibraryAction) {
+		if let Some(game) = &self.game {
+			self.send(Command::Library {
+				user_dir: game.user_dir.clone(),
+				action,
+			});
+		}
+	}
+
+	/// Mods tied to a CurseForge mod: from the library when there is one.
+	pub fn site_mods(&self) -> Vec<SiteMod> {
+		match &self.library {
+			Some(library) => library
+				.mods
+				.iter()
+				.filter_map(|m| {
+					m.source.as_ref().map(|source| {
+						let Source::Curseforge { mod_id, file_id } = *source;
+						SiteMod {
+							name: m.name.clone(),
+							version: m.version.clone(),
+							mod_id,
+							file_id,
+							files: m.files,
+						}
+					})
+				})
+				.collect(),
+			None => self
+				.installed
+				.iter()
+				.map(|r| {
+					let Source::Curseforge { mod_id, file_id } = r.source;
+					SiteMod {
+						name: r.name.clone(),
+						version: r.version.clone(),
+						mod_id,
+						file_id,
+						files: r.files.len(),
+					}
+				})
+				.collect(),
+		}
+	}
+
+	/// Whether `path` in Mods was laid out by the library.
+	pub fn is_managed(&self, path: &std::path::Path) -> bool {
+		self.library
+			.as_ref()
+			.is_some_and(|l| l.deployed.contains(path))
+	}
+
 	pub fn game_action(&mut self, action: GameAction) {
 		if let Some(game) = &self.game {
 			self.send(Command::Game {
@@ -277,6 +362,10 @@ impl Model {
 	}
 
 	pub fn profile(&mut self, action: Action) {
+		if self.library.is_some() {
+			self.library_action(LibraryAction::Profile(action));
+			return;
+		}
 		if let Some(game) = &self.game {
 			self.send(Command::Profile {
 				user_dir: game.user_dir.clone(),
@@ -378,6 +467,24 @@ impl Model {
 					// A shown result would go stale after the files changed.
 					if matches!(self.conflicts, Conflicts::Ready(_)) {
 						self.find_conflicts(cx);
+					}
+					cx.notify();
+				}
+			}
+			Event::Library {
+				user_dir,
+				snapshot,
+				blocked,
+			} => {
+				if self.game.as_ref().map(|g| &g.user_dir) == Some(&user_dir) {
+					self.library = snapshot.clone();
+					self.library_loaded = true;
+					if !blocked.is_empty() {
+						cx.emit(EngineEvent(Event::Library {
+							user_dir,
+							snapshot,
+							blocked,
+						}));
 					}
 					cx.notify();
 				}

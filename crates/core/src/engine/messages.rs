@@ -59,6 +59,13 @@ pub enum Command {
 		user_dir: PathBuf,
 		item: Box<crate::curseforge::Mod>,
 	},
+	/// Ties a library mod to the CurseForge mod behind a link or id; answered with [`Event::Library`].
+	CfLink {
+		key: String,
+		user_dir: PathBuf,
+		id: String,
+		text: String,
+	},
 	/// Answered with [`Event::InstalledRecords`].
 	LoadInstalled {
 		user_dir: PathBuf,
@@ -72,6 +79,11 @@ pub enum Command {
 	FindConflicts {
 		request: RequestId,
 		mods_dir: PathBuf,
+	},
+	/// Runs a library action, then lays out Mods; answered with [`Event::Library`] and [`Event::FilesChanged`].
+	Library {
+		user_dir: PathBuf,
+		action: crate::library::Action,
 	},
 	/// Answered with [`Event::GameState`].
 	Game {
@@ -125,6 +137,13 @@ pub enum Event {
 	Conflicts {
 		request: RequestId,
 		result: Result<Arc<crate::conflicts::Report>, String>,
+	},
+	Library {
+		user_dir: PathBuf,
+		/// `None` when the game has no library.
+		snapshot: Option<Arc<crate::library::Snapshot>>,
+		/// Files the manager could not put into Mods because others are in the way.
+		blocked: Vec<PathBuf>,
 	},
 	GameState {
 		user_dir: PathBuf,

@@ -125,3 +125,24 @@ cf.site_only:
 cf.downloading:
   en: "Downloading %{name}"
   ru: "Скачивание %{name}"
+lib.parse:
+  en: "Could not read the mod library in %{path}: %{error}"
+  ru: "Не удалось прочитать библиотеку модов из %{path}: %{error}"
+lib.exists:
+  en: "A mod library is already in %{path}."
+  ru: "В %{path} уже есть библиотека модов."
+lib.missing_mod:
+  en: "There is no mod %{id} in the library."
+  ru: "В библиотеке нет мода %{id}."
+lib.cannot_link:
+  en: "Files cannot be copied or linked from the storage folder into Mods: %{error}"
+  ru: "Не получается скопировать или связать файлы из хранилища с папкой Mods: %{error}"
+lib.taken:
+  en: "a file with this name is already there"
+  ru: "файл с таким именем уже есть"
+lib.blocked:
+  en: "%{path} is taken by a file the manager does not own, so it was not put into Mods."
+  ru: "%{path} занят файлом, которым менеджер не управляет, поэтому в Mods он не попал."
+cf.not_found:
+  en: "Nothing on CurseForge matches %{text}."
+  ru: "На CurseForge не нашлось ничего по запросу %{text}."

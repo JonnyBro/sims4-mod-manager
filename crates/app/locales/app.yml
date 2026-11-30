@@ -635,3 +635,84 @@ cf.up_to_date:
 cf.update:
   en: "Update"
   ru: "Обновить"
+lib.blocked_files:
+  en: "Files the manager does not own are in the way of %{n} library files, for example %{first}. They stay out of Mods until those files are moved or taken under management."
+  ru: "На месте %{n} файлов библиотеки лежат файлы, которыми менеджер не управляет, например %{first}. Пока их не убрать или не взять под управление, эти файлы в Mods не попадут."
+lib.filter:
+  en: "Filter mods"
+  ru: "Фильтр модов"
+lib.summary:
+  en: "Turned on: %{enabled} of %{count}"
+  ru: "Включено: %{enabled} из %{count}"
+lib.order_hint:
+  en: "When two mods have a file at the same place in Mods, the one lower in the list wins."
+  ru: "Если у двух модов есть файл по одному и тому же пути в Mods, побеждает тот, что ниже в списке."
+lib.open_storage:
+  en: "Open the Library Folder"
+  ru: "Открыть папку библиотеки"
+lib.undo_menu:
+  en: "Put Everything Back into Mods..."
+  ru: "Вернуть всё в Mods..."
+lib.undo_title:
+  en: "Put everything back into Mods?"
+  ru: "Вернуть всё в Mods?"
+lib.undo_text:
+  en: "Every mod goes back into Mods as ordinary files; turned-off ones get the .disabled suffix. The library, its order and its profiles are dropped."
+  ru: "Все моды вернутся в Mods обычными файлами, выключенные получат суффикс .disabled. Библиотека, порядок модов и её профили будут удалены."
+lib.undo:
+  en: "Put Back"
+  ru: "Вернуть"
+lib.menu_open:
+  en: "Open the Mod's Folder"
+  ru: "Открыть папку мода"
+lib.menu_rename:
+  en: "Rename..."
+  ru: "Переименовать..."
+lib.menu_link:
+  en: "Link to CurseForge..."
+  ru: "Привязать к CurseForge..."
+lib.menu_remove:
+  en: "Delete..."
+  ru: "Удалить..."
+lib.rename_title:
+  en: "Rename mod"
+  ru: "Переименовать мод"
+lib.link_title:
+  en: "Link %{name} to CurseForge: paste the mod's page link or its id"
+  ru: "Привязать %{name} к CurseForge: вставьте ссылку на страницу мода или его id"
+lib.link:
+  en: "Link"
+  ru: "Привязать"
+lib.remove_title:
+  en: "Delete this mod?"
+  ru: "Удалить мод?"
+lib.remove_text:
+  en: "The folder of %{name} goes to the trash and its files leave Mods."
+  ru: "Папка %{name} уйдёт в корзину, а её файлы исчезнут из Mods."
+lib.remove:
+  en: "Delete"
+  ru: "Удалить"
+lib.tab:
+  en: "Library (%{n})"
+  ru: "Библиотека (%{n})"
+lib.tab_folder:
+  en: "Mods Folder"
+  ru: "Папка Mods"
+lib.import_hint:
+  en: "The mods are plain files in Mods. Put them in a library to keep their order, sources and versions, and to turn them on and off without renaming."
+  ru: "Сейчас моды лежат в Mods обычными файлами. Если перенести их в библиотеку, у них будут порядок, источники и версии, а включаться и выключаться они будут без переименования."
+lib.import:
+  en: "Move to Library"
+  ru: "Перенести в библиотеку"
+lib.import_title:
+  en: "Move the mods to a library?"
+  ru: "Перенести моды в библиотеку?"
+lib.import_text:
+  en: "Each folder in Mods becomes a mod and each loose file a mod of its own. Their .package and .ts4script files move to %{root} and copies take their place in Mods; configs and logs stay where they are. On the same disk nothing is copied for real and no space is used. You can put everything back later from the library menu. A backup of Mods first does no harm."
+  ru: "Каждая папка в Mods станет модом, а каждый отдельный файл отдельным модом. Их файлы .package и .ts4script переедут в %{root}, а на их месте в Mods появятся копии; конфиги и логи останутся на месте. На том же диске копии на деле не создаются и места не занимают. Позже всё можно вернуть из меню библиотеки. Перед этим не помешает сделать резервную копию Mods."
+lib.unmanaged:
+  en: "not managed"
+  ru: "не управляется"
+lib.adopt:
+  en: "Take Under Management (%{n})"
+  ru: "Взять под управление (%{n})"

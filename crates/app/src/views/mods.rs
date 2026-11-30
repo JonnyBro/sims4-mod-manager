@@ -15,11 +15,13 @@ use gpui_kit::component::{
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use rust_i18n::t;
+use s4mm_core::library::Action as LibraryAction;
 use s4mm_core::mods::{ModList, ResourceCfg};
 use s4mm_core::profiles::Action;
 use s4mm_core::tree::Tree;
 
 use super::columns::new_table;
+use super::library::LibraryPanel;
 use super::mods_table::{self, ModsTable};
 use crate::cli::problem_text;
 use crate::model::{Model, Mods};
@@ -32,6 +34,7 @@ pub struct ModsView {
 	/// The name field of the profile dialogs.
 	profile_name: Entity<InputState>,
 	table: Entity<TableState<ModsTable>>,
+	library: Entity<LibraryPanel>,
 	/// The list the table shows, to refill it only when a new scan arrives.
 	shown: Option<Arc<ModList>>,
 	selected: Option<usize>,
@@ -80,11 +83,13 @@ impl ModsView {
 				}
 			}),
 		];
+		let library = cx.new(|cx| LibraryPanel::new(model.clone(), window, cx));
 		let mut view = Self {
 			model,
 			search,
 			profile_name,
 			table,
+			library,
 			shown: None,
 			selected: None,
 			_subscriptions: subscriptions,
@@ -233,31 +238,37 @@ impl ModsView {
 
 	fn profile_button(&self, cx: &mut Context<Self>) -> AnyElement {
 		let model = self.model.read(cx);
-		let Some(profiles) = model.profiles.clone() else {
-			return div().into_any_element();
+		// The library keeps its own profiles; without one the rename-based ones apply.
+		let (names, active): (Vec<String>, String) = match (&model.library, &model.profiles) {
+			(Some(library), _) => (library.profiles.clone(), library.active_profile.clone()),
+			(None, Some(profiles)) => (
+				profiles.profiles.keys().cloned().collect(),
+				profiles.active.clone(),
+			),
+			(None, None) => return div().into_any_element(),
 		};
 		let view = cx.entity().downgrade();
 		let model = self.model.downgrade();
 		Button::new("profiles")
 			.icon(Icon::new(gpui_kit::assets::IconName::Layers))
-			.label(t!("profile.current", name = profiles.active).into_owned())
+			.label(t!("profile.current", name = active).into_owned())
 			.small()
 			.outline()
 			.dropdown_caret(true)
 			.dropdown_menu(move |mut menu, _, _| {
-				for name in profiles.profiles.keys() {
+				for name in &names {
 					let model = model.clone();
 					let chosen = name.clone();
 					menu = menu.item(
 						PopupMenuItem::new(name.clone())
-							.checked(*name == profiles.active)
+							.checked(*name == active)
 							.on_click(move |_, _, cx| {
 								let chosen = chosen.clone();
 								let _ = model.update(cx, |m, _| m.profile(Action::Switch(chosen)));
 							}),
 					);
 				}
-				let active = profiles.active.clone();
+				let active = active.clone();
 				let (create, rename, delete) = (view.clone(), view.clone(), view.clone());
 				let rename_from = active.clone();
 				menu.separator()
@@ -298,7 +309,7 @@ impl ModsView {
 					.item(
 						PopupMenuItem::new(t!("profile.delete_current"))
 							.icon(Icon::new(gpui_kit::assets::IconName::Trash))
-							.disabled(profiles.profiles.len() < 2)
+							.disabled(names.len() < 2)
 							.on_click(move |_, window, cx| {
 								let name = active.clone();
 								let _ = delete
@@ -309,22 +320,26 @@ impl ModsView {
 			.into_any_element()
 	}
 
-	fn toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+	/// The search and the problems filter belong to the folder tree only.
+	fn toolbar(&self, library_view: bool, cx: &mut Context<Self>) -> impl IntoElement {
 		let model = self.model.read(cx);
 		let has_game = model.game.is_some();
 		let scanning = model.scanning;
 		let mods_dir = model.game.as_ref().map(|g| g.mods_dir());
+		let problems_only = model.ui.mods.problems_only;
 		h_flex()
 			.gap_2()
-			.child(div().w(px(280.)).child(Input::new(&self.search).small()))
-			.child(
-				Checkbox::new("problems-only")
-					.label(t!("mods.problems_only").into_owned())
-					.checked(model.ui.mods.problems_only)
-					.on_click(cx.listener(|this, checked: &bool, _, cx| {
-						this.set_problems_only(*checked, cx);
-					})),
-			)
+			.when(!library_view, |this| {
+				this.child(div().w(px(280.)).child(Input::new(&self.search).small()))
+					.child(
+						Checkbox::new("problems-only")
+							.label(t!("mods.problems_only").into_owned())
+							.checked(problems_only)
+							.on_click(cx.listener(|this, checked: &bool, _, cx| {
+								this.set_problems_only(*checked, cx);
+							})),
+					)
+			})
 			.child(div().flex_1())
 			.child(self.profile_button(cx))
 			.child(
@@ -553,20 +568,123 @@ impl ModsView {
 	}
 }
 
-impl Render for ModsView {
-	fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-		let subtitle = self
-			.model
+impl ModsView {
+	fn import_banner(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+		let model = self.model.read(cx);
+		if !model.library_loaded || model.library.is_some() {
+			return None;
+		}
+		let Mods::Ready(list) = &model.mods else {
+			return None;
+		};
+		if list.mods.is_empty() {
+			return None;
+		}
+		let theme = cx.theme().clone();
+		Some(
+			h_flex()
+				.gap_3()
+				.px_3()
+				.py_2()
+				.rounded(theme.radius)
+				.border_1()
+				.border_color(theme.primary.opacity(0.5))
+				.bg(theme.primary.opacity(0.08))
+				.child(
+					div()
+						.flex_1()
+						.min_w_0()
+						.text_sm()
+						.child(t!("lib.import_hint").into_owned()),
+				)
+				.child(
+					Button::new("lib-import")
+						.flex_shrink_0()
+						.label(t!("lib.import"))
+						.small()
+						.primary()
+						.on_click(
+							cx.listener(|this, _, window, cx| this.confirm_import(window, cx)),
+						),
+				)
+				.into_any_element(),
+		)
+	}
+
+	fn confirm_import(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+		let model = self.model.clone();
+		let root = model
 			.read(cx)
 			.game
 			.as_ref()
-			.map(crate::shell::short_mods_dir);
+			.map(|g| {
+				s4mm_core::library::default_root(&g.user_dir)
+					.display()
+					.to_string()
+			})
+			.unwrap_or_default();
+		widgets::confirm(
+			t!("lib.import_title").into_owned(),
+			t!("lib.import_text", root = root).into_owned(),
+			t!("lib.import").into_owned(),
+			false,
+			move |cx| model.update(cx, |m, _| m.library_action(LibraryAction::Import)),
+			window,
+			cx,
+		);
+	}
+
+	fn view_tabs(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+		let model = self.model.read(cx);
+		let library = model.library.as_ref()?;
+		let folder = model.ui.mods.show_folder;
+		let set = |show_folder: bool| {
+			move |this: &mut Self, _: &ClickEvent, _: &mut Window, cx: &mut Context<Self>| {
+				this.model.update(cx, |m, cx| {
+					m.ui.mods.show_folder = show_folder;
+					m.save_ui();
+					cx.notify();
+				});
+			}
+		};
+		Some(
+			h_flex()
+				.gap_1()
+				.child(
+					widgets::choice(
+						"mods-tab-library",
+						t!("lib.tab", n = library.mods.len()),
+						!folder,
+					)
+					.on_click(cx.listener(set(false))),
+				)
+				.child(
+					widgets::choice("mods-tab-folder", t!("lib.tab_folder"), folder)
+						.on_click(cx.listener(set(true))),
+				)
+				.into_any_element(),
+		)
+	}
+}
+
+impl Render for ModsView {
+	fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+		let model = self.model.read(cx);
+		let subtitle = model.game.as_ref().map(crate::shell::short_mods_dir);
+		let library_view = model.library.is_some() && !model.ui.mods.show_folder;
+		let body = if library_view {
+			self.library.clone().into_any_element()
+		} else {
+			self.body(cx)
+		};
 		v_flex()
 			.size_full()
 			.p_5()
 			.gap_4()
 			.child(page_header(t!("page.mods").into_owned(), subtitle, cx))
-			.child(self.toolbar(cx))
-			.child(div().flex_1().min_h_0().child(self.body(cx)))
+			.child(self.toolbar(library_view, cx))
+			.children(self.view_tabs(cx))
+			.children(self.import_banner(cx))
+			.child(div().flex_1().min_h_0().child(body))
 	}
 }

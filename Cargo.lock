@@ -5989,6 +5989,7 @@ dependencies = [
  "flate2",
  "reqwest",
  "rust-i18n",
+ "rustix",
  "serde",
  "serde_json",
  "sevenz-rust2",

@@ -7,6 +7,7 @@ use gpui_kit::component::input::InputState;
 use gpui_kit::component::{ActiveTheme, Selectable, Sizable, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
+use rust_i18n::t;
 
 pub fn page_header(title: String, subtitle: Option<String>, cx: &App) -> Div {
 	v_flex()
@@ -149,6 +150,96 @@ pub fn new_input(
 			.placeholder(placeholder)
 			.default_value(value)
 	})
+}
+
+/// A dialog with one text field; `on_ok` gets the trimmed text.
+pub fn ask_text(
+	input: &Entity<InputState>,
+	title: String,
+	initial: String,
+	ok: String,
+	on_ok: impl Fn(String, &mut App) + 'static,
+	window: &mut Window,
+	cx: &mut App,
+) {
+	use gpui_kit::component::WindowExt;
+	use gpui_kit::component::button::ButtonVariants;
+	use gpui_kit::component::dialog::DialogFooter;
+	use gpui_kit::component::input::Input;
+
+	set_text(input, initial, window, cx);
+	let input = input.clone();
+	let on_ok = std::rc::Rc::new(on_ok);
+	let focus = std::cell::Cell::new(true);
+	window.open_dialog(cx, move |dialog, window, cx| {
+		if focus.replace(false) {
+			input.focus_handle(cx).focus(window, cx);
+		}
+		let (field, submit) = (input.clone(), on_ok.clone());
+		dialog
+			.title(title.clone())
+			.w(px(440.))
+			.child(Input::new(&input))
+			.footer(
+				DialogFooter::new()
+					.child(
+						Button::new("ask-cancel")
+							.label(t!("common.cancel"))
+							.outline()
+							.on_click(|_, window, cx| window.close_dialog(cx)),
+					)
+					.child(Button::new("ask-ok").label(ok.clone()).primary().on_click(
+						move |_, window, cx| {
+							let text = field.read(cx).value().trim().to_owned();
+							submit(text, cx);
+							window.close_dialog(cx);
+						},
+					)),
+			)
+	});
+}
+
+/// A yes or no dialog; `on_ok` runs on yes.
+pub fn confirm(
+	title: String,
+	text: String,
+	ok: String,
+	danger: bool,
+	on_ok: impl Fn(&mut App) + 'static,
+	window: &mut Window,
+	cx: &mut App,
+) {
+	use gpui_kit::component::WindowExt;
+	use gpui_kit::component::button::ButtonVariants;
+	use gpui_kit::component::dialog::DialogFooter;
+
+	let on_ok = std::rc::Rc::new(on_ok);
+	window.open_dialog(cx, move |dialog, _, _| {
+		let on_ok = on_ok.clone();
+		let button = Button::new("confirm-ok").label(ok.clone());
+		let button = if danger {
+			button.danger()
+		} else {
+			button.primary()
+		};
+		dialog
+			.title(title.clone())
+			.w(px(480.))
+			.child(div().whitespace_normal().child(text.clone()))
+			.footer(
+				DialogFooter::new()
+					.child(
+						Button::new("confirm-cancel")
+							.label(t!("common.cancel"))
+							.outline()
+							.on_click(|_, window, cx| window.close_dialog(cx)),
+					)
+					.child(button.on_click(move |_, window, cx| {
+						on_ok(cx);
+						window.close_dialog(cx);
+					})),
+			)
+	});
 }
 
 /// Opens the system file picker for several files.

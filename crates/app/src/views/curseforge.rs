@@ -12,9 +12,8 @@ use rust_i18n::t;
 use s4mm_core::Event;
 use s4mm_core::curseforge::{self, Mod, PAGE_SIZE, Sort};
 use s4mm_core::engine::RequestId;
-use s4mm_core::installed::{Record, Source};
 
-use crate::model::{EngineEvent, Model};
+use crate::model::{EngineEvent, Model, SiteMod};
 use crate::widgets::{self, empty_state, hint, page_header};
 
 const LOGO_SIZE: f32 = 56.;
@@ -109,11 +108,9 @@ impl CurseForgeView {
 		let ids: Vec<u64> = self
 			.model
 			.read(cx)
-			.installed
+			.site_mods()
 			.iter()
-			.map(|r| match r.source {
-				Source::Curseforge { mod_id, .. } => mod_id,
-			})
+			.map(|m| m.mod_id)
 			.collect();
 		let request = self.model.update(cx, |m, _| m.request_id());
 		self.checking = Some(request);
@@ -198,13 +195,12 @@ impl CurseForgeView {
 		});
 	}
 
-	fn record_of(&self, id: u64, cx: &App) -> Option<Record> {
+	fn record_of(&self, id: u64, cx: &App) -> Option<SiteMod> {
 		self.model
 			.read(cx)
-			.installed
-			.iter()
-			.find(|r| matches!(r.source, Source::Curseforge { mod_id, .. } if mod_id == id))
-			.cloned()
+			.site_mods()
+			.into_iter()
+			.find(|m| m.mod_id == id)
 	}
 
 	fn logo(&self, id: u64, cx: &App) -> AnyElement {
@@ -412,7 +408,7 @@ impl CurseForgeView {
 	}
 
 	fn installed_tab(&mut self, cx: &mut Context<Self>) -> AnyElement {
-		let records = self.model.read(cx).installed.clone();
+		let records = self.model.read(cx).site_mods();
 		let checking = self.checking.is_some();
 		let theme = cx.theme().clone();
 		let mut list = v_flex();
@@ -420,7 +416,7 @@ impl CurseForgeView {
 			list = list.child(hint(t!("cf.none_installed"), cx));
 		}
 		for (ix, record) in records.iter().enumerate() {
-			let Source::Curseforge { mod_id, file_id } = record.source;
+			let (mod_id, file_id) = (record.mod_id, record.file_id);
 			let latest = self.latest.get(&mod_id).cloned();
 			let newer = latest
 				.as_ref()
@@ -457,7 +453,7 @@ impl CurseForgeView {
 										t!(
 											"cf.installed_version",
 											version = record.version,
-											files = record.files.len()
+											files = record.files
 										)
 										.into_owned(),
 									),
@@ -535,7 +531,7 @@ impl Render for CurseForgeView {
 				.child(empty_state(t!("cf.no_key"), cx))
 				.into_any_element();
 		}
-		let installed = self.model.read(cx).installed.len();
+		let installed = self.model.read(cx).site_mods().len();
 		let tabs = h_flex()
 			.gap_1()
 			.child(

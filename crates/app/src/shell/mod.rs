@@ -256,6 +256,14 @@ impl Shell {
 				let files = std::mem::take(&mut self.pending_install);
 				self.install(files, window, cx);
 			}
+			Event::Library { blocked, .. } if !blocked.is_empty() => {
+				let text = t!(
+					"lib.blocked_files",
+					n = blocked.len(),
+					first = blocked[0].display()
+				);
+				window.push_notification(Notification::warning(text.into_owned()), cx);
+			}
 			Event::GameState {
 				error: Some(error), ..
 			} => {

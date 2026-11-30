@@ -250,6 +250,14 @@ async fn run(
 				tokio::spawn(curseforge::install(context.clone(), key, user_dir, item));
 			}
 			Command::LoadInstalled { user_dir } => curseforge::load_installed(&context, user_dir),
+			Command::CfLink {
+				key,
+				user_dir,
+				id,
+				text,
+			} => {
+				tokio::spawn(curseforge::link(context.clone(), key, user_dir, id, text));
+			}
 			Command::FetchImage { request, url } => {
 				tokio::spawn(curseforge::fetch_image(context.clone(), request, url));
 			}
@@ -262,6 +270,23 @@ async fn run(
 							t!("err.io", path = mods_dir.display(), source = e).into_owned()
 						});
 					sink.emit(Event::Conflicts { request, result });
+				});
+			}
+			Command::Library { user_dir, action } => {
+				let sink = context.sink.clone();
+				let paths = context.paths.clone();
+				tokio::task::spawn_blocking(move || {
+					let outcome = crate::library::run(&paths, &user_dir, action);
+					sink.emit(Event::Library {
+						user_dir,
+						snapshot: outcome.snapshot.map(Arc::new),
+						blocked: outcome.blocked,
+					});
+					if outcome.changed || !outcome.errors.is_empty() {
+						sink.emit(Event::FilesChanged {
+							errors: outcome.errors,
+						});
+					}
 				});
 			}
 			Command::Game { user_dir, action } => {
@@ -331,9 +356,14 @@ async fn install(context: Context, mods_dir: PathBuf, sources: Vec<PathBuf>) {
 			let work_dir = work_dir.clone();
 			tokio::task::spawn_blocking(move || {
 				let mut log = |line: String| task.line(line);
-				crate::install::install(&mods_dir, &source, &work_dir, &mut log, &|| {
-					task.is_cancelled()
-				})
+				crate::library::install_any(
+					&mods_dir,
+					&source,
+					&work_dir,
+					&mut log,
+					&|| task.is_cancelled(),
+					None,
+				)
 			})
 		};
 		let result = job.await;
@@ -349,7 +379,7 @@ async fn install(context: Context, mods_dir: PathBuf, sources: Vec<PathBuf>) {
 				));
 				task.finish(TaskState::Succeeded);
 			}
-			Ok(Err(crate::install::Error::Cancelled)) => task.finish(TaskState::Cancelled),
+			Ok(Err(_)) if task.is_cancelled() => task.finish(TaskState::Cancelled),
 			Ok(Err(e)) => task.fail(e),
 			Err(e) => task.fail(e),
 		}
