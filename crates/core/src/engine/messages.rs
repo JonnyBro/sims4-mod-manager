@@ -66,6 +66,13 @@ pub enum Command {
 		/// Which file of a mod site page to take; see [`crate::links::Choice::key`].
 		pick: Option<String>,
 	},
+	/// Looks for new versions of every library mod with a source; a task, then
+	/// [`Event::SourceUpdates`]. Without a CurseForge key those mods are left out.
+	CheckSources {
+		request: RequestId,
+		user_dir: PathBuf,
+		key: Option<String>,
+	},
 	/// Ties a library mod to the CurseForge mod behind a link or id; answered with [`Event::Library`].
 	CfLink {
 		key: String,
@@ -161,6 +168,11 @@ pub enum Event {
 		url: String,
 		title: String,
 		choices: Arc<Vec<crate::links::Choice>>,
+	},
+	SourceUpdates {
+		request: RequestId,
+		user_dir: PathBuf,
+		result: Result<Arc<Vec<super::links::LinkStatus>>, String>,
 	},
 	/// Files the browser should download, waited for in the downloads folder.
 	Awaiting(Arc<Vec<super::browser::Awaited>>),

@@ -238,3 +238,136 @@ fn folder_name(title: &str) -> String {
 		name.to_owned()
 	}
 }
+
+/// What a check found for one library mod; mods with nothing new are left out.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LinkStatus {
+	/// The library mod.
+	pub id: String,
+	pub found: Found,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Found {
+	/// The label the link shows now; empty when the host gives none.
+	Version(String),
+	/// The page changed and no longer has the file picked before.
+	Choose,
+	/// CurseForge has a newer main file than the one installed.
+	Curseforge(Box<crate::curseforge::Mod>),
+	Failed(String),
+}
+
+/// Reads every source in the library for what is newest there.
+pub(super) async fn check(
+	context: Context,
+	request: super::RequestId,
+	user_dir: PathBuf,
+	key: Option<String>,
+) {
+	let task = Arc::new(
+		context
+			.tasks
+			.start(TaskKind::Check, t!("link.check_task").into_owned()),
+	);
+	let root = crate::library::default_root(&user_dir);
+	let library = crate::library::Library::open(&root).ok();
+	let sources: Vec<(String, Source)> = library
+		.iter()
+		.flat_map(|l| l.mods.iter())
+		.filter_map(|m| m.source.clone().map(|s| (m.id.clone(), s)))
+		.collect();
+	let mut found = Vec::new();
+	if let Some(key) = key {
+		found.extend(check_curseforge(&task, key, &sources).await);
+	}
+	let links: Vec<(&String, &String, &Option<String>)> = sources
+		.iter()
+		.filter_map(|(id, s)| match s {
+			Source::Link { url, pick } => Some((id, url, pick)),
+			Source::Curseforge { .. } => None,
+		})
+		.collect();
+	let client = match crate::net::Client::with_cookies() {
+		Ok(client) => Some(client),
+		Err(e) => {
+			task.line(e.to_string());
+			None
+		}
+	};
+	for (n, (id, url, pick)) in links.iter().enumerate() {
+		let Some(client) = &client else {
+			break;
+		};
+		if task.is_cancelled() {
+			break;
+		}
+		task.progress(n as f32 / links.len().max(1) as f32);
+		let status = match links::latest_version(client, url, pick.as_deref()).await {
+			Ok(Some(version)) => Found::Version(version),
+			Ok(None) => Found::Choose,
+			Err(e) => {
+				task.line(t!("link.check_failed", url = url, error = e.to_string()));
+				Found::Failed(e.to_string())
+			}
+		};
+		found.push(LinkStatus {
+			id: (*id).clone(),
+			found: status,
+		});
+	}
+	task.progress(1.0);
+	task.line(t!("link.check_done", n = sources.len()));
+	task.finish(if task.is_cancelled() {
+		TaskState::Cancelled
+	} else {
+		TaskState::Succeeded
+	});
+	context.sink.emit(Event::SourceUpdates {
+		request,
+		user_dir,
+		result: Ok(Arc::new(found)),
+	});
+}
+
+/// One request for all CurseForge mods; a file id of 0 means never downloaded through the manager.
+async fn check_curseforge(
+	task: &Arc<Task>,
+	key: String,
+	sources: &[(String, Source)],
+) -> Vec<LinkStatus> {
+	let tied: Vec<(&String, u64, u64)> = sources
+		.iter()
+		.filter_map(|(id, s)| match s {
+			Source::Curseforge { mod_id, file_id } => Some((id, *mod_id, *file_id)),
+			Source::Link { .. } => None,
+		})
+		.collect();
+	if tied.is_empty() {
+		return Vec::new();
+	}
+	let mut ids: Vec<u64> = tied.iter().map(|t| t.1).collect();
+	ids.sort_unstable();
+	ids.dedup();
+	let latest = match crate::curseforge::Api::new(key) {
+		Ok(api) => api.mods(&ids).await.map_err(|e| e.to_string()),
+		Err(e) => Err(e.to_string()),
+	};
+	let latest = match latest {
+		Ok(latest) => latest,
+		Err(e) => {
+			task.line(t!("link.check_cf_failed", error = e));
+			return Vec::new();
+		}
+	};
+	tied.into_iter()
+		.filter_map(|(id, mod_id, file_id)| {
+			let item = latest.iter().find(|m| m.id == mod_id)?;
+			let newest = item.main_file()?;
+			(newest.id != file_id).then(|| LinkStatus {
+				id: id.clone(),
+				found: Found::Curseforge(Box::new(item.clone())),
+			})
+		})
+		.collect()
+}

@@ -208,6 +208,25 @@ pub async fn plan(client: &Client, text: &str, pick: Option<&str>) -> Result<Pla
 	}))
 }
 
+/// The version label the link shows now, without downloading anything; empty when the
+/// host does not tell. `None` when a page no longer has the file picked before.
+pub async fn latest_version(
+	client: &Client,
+	text: &str,
+	pick: Option<&str>,
+) -> Result<Option<String>> {
+	let target = match plan(client, text, pick).await? {
+		Plan::Choose { .. } => return Ok(None),
+		Plan::Go(target) => target,
+	};
+	if let Some((_, _, version)) = &target.page
+		&& !version.is_empty()
+	{
+		return Ok(Some(version.clone()));
+	}
+	Ok(Some(resolve(client, &target).await?.version))
+}
+
 /// Finds out which files the target points to without downloading them.
 pub async fn resolve(client: &Client, target: &Target) -> Result<Resolved> {
 	let url = parse(&target.link)?;

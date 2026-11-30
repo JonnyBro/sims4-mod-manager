@@ -314,6 +314,21 @@ mods.link_placeholder:
 mods.link_install:
   en: "Install"
   ru: "Установить"
+lib.check_updates:
+  en: "Check for Updates"
+  ru: "Проверить обновления"
+lib.update_all:
+  en: "Update All (%{n})"
+  ru: "Обновить все (%{n})"
+lib.update_to:
+  en: "Update to %{version}"
+  ru: "Обновить до %{version}"
+lib.update_pick:
+  en: "The page changed: pick the file"
+  ru: "Страница изменилась: выбрать файл"
+lib.check_failed:
+  en: "check failed"
+  ru: "не удалось проверить"
 lib.menu_update_link:
   en: "Download Again from the Link"
   ru: "Скачать заново по ссылке"

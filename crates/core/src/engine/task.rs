@@ -17,6 +17,8 @@ pub enum TaskKind {
 	Identify,
 	Install,
 	Update,
+	/// Looks for new versions of mods.
+	Check,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

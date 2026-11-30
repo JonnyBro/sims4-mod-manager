@@ -21,6 +21,7 @@ use crate::settings::Settings;
 
 pub use browser::Awaited;
 pub use curseforge::Suggestion;
+pub use links::{Found, LinkStatus};
 pub use messages::{Command, Event, RequestId};
 pub use task::{TaskId, TaskKind, TaskSnapshot, TaskState};
 
@@ -261,6 +262,13 @@ async fn run(
 				pick,
 			} => {
 				tokio::spawn(links::install(context.clone(), user_dir, url, pick));
+			}
+			Command::CheckSources {
+				request,
+				user_dir,
+				key,
+			} => {
+				tokio::spawn(links::check(context.clone(), request, user_dir, key));
 			}
 			Command::LoadInstalled { user_dir } => curseforge::load_installed(&context, user_dir),
 			Command::CfWait {

@@ -182,30 +182,7 @@ impl CurseForgeView {
 
 	/// Downloads itself, or opens the file's page in the browser and waits for the download.
 	fn install(&mut self, item: Mod, cx: &mut Context<Self>) {
-		let Some(key) = self.key(cx) else {
-			return;
-		};
-		let model = self.model.read(cx);
-		let Some(game) = &model.game else {
-			return;
-		};
-		let user_dir = game.user_dir.clone();
-		if item.downloads_allowed() {
-			model.send(s4mm_core::Command::CfInstall {
-				key,
-				user_dir,
-				item: Box::new(item),
-			});
-			return;
-		}
-		if let Some(file) = item.main_file() {
-			cx.open_url(&item.download_page(file.id));
-		}
-		model.send(s4mm_core::Command::CfWait {
-			key,
-			user_dir,
-			item: Box::new(item),
-		});
+		self.model.read(cx).cf_install(item, cx);
 	}
 
 	fn awaiting(&self, cx: &mut Context<Self>) -> Option<AnyElement> {

@@ -10,10 +10,10 @@ use gpui_kit::component::{ActiveTheme, Disableable, Icon, Sizable, h_flex, v_fle
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use rust_i18n::t;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use s4mm_core::Event;
-use s4mm_core::engine::{RequestId, Suggestion};
+use s4mm_core::engine::{Found, RequestId, Suggestion};
 use s4mm_core::installed::Source;
 use s4mm_core::library::{Action, ModInfo};
 
@@ -30,7 +30,19 @@ pub struct LibraryPanel {
 	suggestions: Vec<Suggestion>,
 	/// Library mod ids whose suggestion will be applied.
 	chosen: HashSet<String>,
+	checking: Option<RequestId>,
+	/// What the last update check found, by library mod id.
+	found: HashMap<String, Found>,
 	_subscriptions: Vec<Subscription>,
+}
+
+/// A newer file behind a mod's link.
+enum Pending {
+	Version(String),
+	/// The page changed; the file has to be picked again.
+	Choose,
+	Curseforge(Box<s4mm_core::curseforge::Mod>),
+	Failed(String),
 }
 
 impl LibraryPanel {
@@ -44,16 +56,27 @@ impl LibraryPanel {
 					cx.notify();
 				}
 			}),
-			cx.subscribe(&model, |this, _, event: &EngineEvent, cx| {
-				if let Event::CfIdentified { request, result } = &event.0
-					&& Some(*request) == this.identifying
-				{
+			cx.subscribe(&model, |this, _, event: &EngineEvent, cx| match &event.0 {
+				Event::CfIdentified { request, result } if Some(*request) == this.identifying => {
 					this.identifying = None;
 					if let Ok(found) = result {
 						this.show_suggestions(found, cx);
 					}
 					cx.notify();
 				}
+				Event::SourceUpdates {
+					request, result, ..
+				} if Some(*request) == this.checking => {
+					this.checking = None;
+					if let Ok(list) = result {
+						this.found = list
+							.iter()
+							.map(|s| (s.id.clone(), s.found.clone()))
+							.collect();
+					}
+					cx.notify();
+				}
+				_ => {}
 			}),
 		];
 		Self {
@@ -63,6 +86,8 @@ impl LibraryPanel {
 			identifying: None,
 			suggestions: Vec::new(),
 			chosen: HashSet::new(),
+			checking: None,
+			found: HashMap::new(),
 			_subscriptions: subscriptions,
 		}
 	}
@@ -275,6 +300,123 @@ impl LibraryPanel {
 		);
 	}
 
+	fn check_links(&mut self, cx: &mut Context<Self>) {
+		let Some(user_dir) = self
+			.model
+			.read(cx)
+			.game
+			.as_ref()
+			.map(|g| g.user_dir.clone())
+		else {
+			return;
+		};
+		let key = s4mm_core::curseforge::key(&self.model.read(cx).settings.curseforge_key);
+		let request = self.model.update(cx, |m, _| m.request_id());
+		self.checking = Some(request);
+		self.model.read(cx).send(s4mm_core::Command::CheckSources {
+			request,
+			user_dir,
+			key,
+		});
+		cx.notify();
+	}
+
+	fn pending(&self, info: &ModInfo) -> Option<Pending> {
+		match self.found.get(&info.id)? {
+			// Without a label then or now there is nothing to compare.
+			Found::Version(latest)
+				if !latest.is_empty() && !info.version.is_empty() && *latest != info.version =>
+			{
+				Some(Pending::Version(latest.clone()))
+			}
+			Found::Version(_) => None,
+			Found::Choose => Some(Pending::Choose),
+			Found::Curseforge(item) => Some(Pending::Curseforge(item.clone())),
+			Found::Failed(error) => Some(Pending::Failed(error.clone())),
+		}
+	}
+
+	/// Takes the newest file from the mod's source; a page that changed asks for the file again.
+	fn update_from_source(&mut self, info: &ModInfo, cx: &mut Context<Self>) {
+		let pending = self.pending(info);
+		self.found.remove(&info.id);
+		match (info.source.clone(), pending) {
+			(_, Some(Pending::Curseforge(item))) => self.model.read(cx).cf_install(*item, cx),
+			(Some(Source::Link { url, pick }), pending) => {
+				let pick = match pending {
+					Some(Pending::Choose) => None,
+					_ => pick,
+				};
+				self.model.update(cx, |m, _| m.install_link(url, pick));
+			}
+			_ => {}
+		}
+		cx.notify();
+	}
+
+	fn pending_badge(
+		&self,
+		ix: usize,
+		info: &ModInfo,
+		cx: &mut Context<Self>,
+	) -> Option<AnyElement> {
+		let theme = cx.theme().clone();
+		let pending = self.pending(info)?;
+		if let Pending::Failed(error) = pending {
+			return Some(
+				div()
+					.id(("lib-check-failed", ix))
+					.flex_shrink_0()
+					.px_1p5()
+					.rounded(theme.radius)
+					.bg(theme.warning.opacity(0.12))
+					.text_sm()
+					.text_color(theme.warning)
+					.child(t!("lib.check_failed").into_owned())
+					.tooltip(move |window, cx| {
+						gpui_kit::component::tooltip::Tooltip::new(error.clone()).build(window, cx)
+					})
+					.into_any_element(),
+			);
+		}
+		let label = match &pending {
+			Pending::Version(version) => t!("lib.update_to", version = version).into_owned(),
+			Pending::Curseforge(item) => t!(
+				"lib.update_to",
+				version = item
+					.main_file()
+					.map(|f| f.display_name.as_str())
+					.unwrap_or_default()
+			)
+			.into_owned(),
+			_ => t!("lib.update_pick").into_owned(),
+		};
+		let info = info.clone();
+		Some(
+			Button::new(("lib-update", ix))
+				.icon(Icon::new(IconName::Download))
+				.label(label)
+				.xsmall()
+				.primary()
+				.on_click(cx.listener(move |this, _, _, cx| this.update_from_source(&info, cx)))
+				.into_any_element(),
+		)
+	}
+
+	fn update_all(&mut self, cx: &mut Context<Self>) {
+		let Some(library) = self.model.read(cx).library.clone() else {
+			return;
+		};
+		for info in &library.mods {
+			if matches!(
+				self.pending(info),
+				Some(Pending::Version(_) | Pending::Curseforge(_))
+			) {
+				self.update_from_source(info, cx);
+			}
+		}
+	}
+
 	fn confirm_remove(&mut self, info: &ModInfo, window: &mut Window, cx: &mut Context<Self>) {
 		let model = self.model.clone();
 		let id = info.id.clone();
@@ -381,7 +523,8 @@ impl LibraryPanel {
 							t!("mods.tag_some_off", n = info.disabled_files).into_owned(),
 							cx,
 						))
-					}),
+					})
+					.children(self.pending_badge(ix, info, cx)),
 			)
 			.child(
 				div()
@@ -571,6 +714,17 @@ impl Render for LibraryPanel {
 		let enabled = library.mods.iter().filter(|m| m.enabled).count();
 		let root = library.root.clone();
 		let view = cx.entity().downgrade();
+		let has_sources = library.mods.iter().any(|m| m.source.is_some());
+		let updates = library
+			.mods
+			.iter()
+			.filter(|m| {
+				matches!(
+					self.pending(m),
+					Some(Pending::Version(_) | Pending::Curseforge(_))
+				)
+			})
+			.count();
 		let toolbar = h_flex()
 			.gap_2()
 			.child(div().w(px(280.)).child(Input::new(&self.filter).small()))
@@ -578,6 +732,28 @@ impl Render for LibraryPanel {
 				t!("lib.summary", enabled = enabled, count = count).into_owned(),
 				cx,
 			)))
+			.when(has_sources, |this| {
+				this.child(
+					Button::new("lib-check")
+						.icon(Icon::new(IconName::RefreshCw))
+						.label(t!("lib.check_updates"))
+						.small()
+						.outline()
+						.loading(self.checking.is_some())
+						.disabled(self.checking.is_some())
+						.on_click(cx.listener(|this, _, _, cx| this.check_links(cx))),
+				)
+			})
+			.when(updates > 0, |this| {
+				this.child(
+					Button::new("lib-update-all")
+						.icon(Icon::new(IconName::Download))
+						.label(t!("lib.update_all", n = updates))
+						.small()
+						.primary()
+						.on_click(cx.listener(|this, _, _, cx| this.update_all(cx))),
+				)
+			})
 			.child(
 				Button::new("lib-more")
 					.icon(Icon::new(IconName::Ellipsis))

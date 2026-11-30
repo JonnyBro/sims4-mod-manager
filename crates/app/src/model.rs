@@ -312,6 +312,34 @@ impl Model {
 		}
 	}
 
+	/// Installs the mod's main file: through the API when the author allows it, otherwise the
+	/// browser opens its page and the downloads folder is watched for the file.
+	pub fn cf_install(&self, item: s4mm_core::curseforge::Mod, cx: &App) {
+		let Some(key) = s4mm_core::curseforge::key(&self.settings.curseforge_key) else {
+			return;
+		};
+		let Some(game) = &self.game else {
+			return;
+		};
+		let user_dir = game.user_dir.clone();
+		if item.downloads_allowed() {
+			self.send(Command::CfInstall {
+				key,
+				user_dir,
+				item: Box::new(item),
+			});
+			return;
+		}
+		if let Some(file) = item.main_file() {
+			cx.open_url(&item.download_page(file.id));
+		}
+		self.send(Command::CfWait {
+			key,
+			user_dir,
+			item: Box::new(item),
+		});
+	}
+
 	/// Downloads and installs what a link points to; `pick` is the file a mod site page had chosen before.
 	pub fn install_link(&mut self, url: String, pick: Option<String>) -> bool {
 		let Some(game) = &self.game else {

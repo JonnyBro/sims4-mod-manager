@@ -200,3 +200,15 @@ link.downloading_any:
 link.no_file_link:
   en: "The page has no link to a file host, so the mod can only be downloaded on the site: %{url}"
   ru: "На странице нет ссылки на файлообменник, скачать мод можно только на сайте: %{url}"
+link.check_task:
+  en: "Checking mods for updates"
+  ru: "Проверка обновлений модов"
+link.check_failed:
+  en: "Could not check %{url}: %{error}"
+  ru: "Не удалось проверить %{url}: %{error}"
+link.check_done:
+  en: "Checked: %{n}"
+  ru: "Проверено: %{n}"
+link.check_cf_failed:
+  en: "Could not check CurseForge mods: %{error}"
+  ru: "Не удалось проверить моды с CurseForge: %{error}"
