@@ -171,31 +171,54 @@ pub fn ask_text(
 	let input = input.clone();
 	let on_ok = std::rc::Rc::new(on_ok);
 	let focus = std::cell::Cell::new(true);
-	window.open_dialog(cx, move |dialog, window, cx| {
-		if focus.replace(false) {
-			input.focus_handle(cx).focus(window, cx);
-		}
-		let (field, submit) = (input.clone(), on_ok.clone());
-		dialog
-			.title(title.clone())
-			.w(px(440.))
-			.child(Input::new(&input))
-			.footer(
-				DialogFooter::new()
-					.child(
-						Button::new("ask-cancel")
-							.label(t!("common.cancel"))
-							.outline()
-							.on_click(|_, window, cx| window.close_dialog(cx)),
-					)
-					.child(Button::new("ask-ok").label(ok.clone()).primary().on_click(
-						move |_, window, cx| {
-							let text = field.read(cx).value().trim().to_owned();
-							submit(text, cx);
-							window.close_dialog(cx);
-						},
-					)),
+	// Opened on the next frame: a menu that opens this dialog is still closing now.
+	window.defer(cx, move |window, cx| {
+		// Enter in the field does what the button does; the dialog owns the subscription,
+		// so it ends when the dialog closes.
+		let enter = {
+			let on_ok = on_ok.clone();
+			window.subscribe(
+				&input,
+				cx,
+				move |input, event: &gpui_kit::component::input::InputEvent, window, cx| {
+					if matches!(
+						event,
+						gpui_kit::component::input::InputEvent::PressEnter { .. }
+					) {
+						let text = input.read(cx).value().trim().to_owned();
+						on_ok(text, cx);
+						window.close_dialog(cx);
+					}
+				},
 			)
+		};
+		window.open_dialog(cx, move |dialog, window, cx| {
+			let _ = &enter;
+			if focus.replace(false) {
+				input.focus_handle(cx).focus(window, cx);
+			}
+			let (field, submit) = (input.clone(), on_ok.clone());
+			dialog
+				.title(title.clone())
+				.w(px(440.))
+				.child(Input::new(&input))
+				.footer(
+					DialogFooter::new()
+						.child(
+							Button::new("ask-cancel")
+								.label(t!("common.cancel"))
+								.outline()
+								.on_click(|_, window, cx| window.close_dialog(cx)),
+						)
+						.child(Button::new("ask-ok").label(ok.clone()).primary().on_click(
+							move |_, window, cx| {
+								let text = field.read(cx).value().trim().to_owned();
+								submit(text, cx);
+								window.close_dialog(cx);
+							},
+						)),
+				)
+		});
 	});
 }
 
@@ -214,31 +237,34 @@ pub fn confirm(
 	use gpui_kit::component::dialog::DialogFooter;
 
 	let on_ok = std::rc::Rc::new(on_ok);
-	window.open_dialog(cx, move |dialog, _, _| {
-		let on_ok = on_ok.clone();
-		let button = Button::new("confirm-ok").label(ok.clone());
-		let button = if danger {
-			button.danger()
-		} else {
-			button.primary()
-		};
-		dialog
-			.title(title.clone())
-			.w(px(480.))
-			.child(div().whitespace_normal().child(text.clone()))
-			.footer(
-				DialogFooter::new()
-					.child(
-						Button::new("confirm-cancel")
-							.label(t!("common.cancel"))
-							.outline()
-							.on_click(|_, window, cx| window.close_dialog(cx)),
-					)
-					.child(button.on_click(move |_, window, cx| {
-						on_ok(cx);
-						window.close_dialog(cx);
-					})),
-			)
+	// Opened on the next frame: a menu that opens this dialog is still closing now.
+	window.defer(cx, move |window, cx| {
+		window.open_dialog(cx, move |dialog, _, _| {
+			let on_ok = on_ok.clone();
+			let button = Button::new("confirm-ok").label(ok.clone());
+			let button = if danger {
+				button.danger()
+			} else {
+				button.primary()
+			};
+			dialog
+				.title(title.clone())
+				.w(px(480.))
+				.child(div().whitespace_normal().child(text.clone()))
+				.footer(
+					DialogFooter::new()
+						.child(
+							Button::new("confirm-cancel")
+								.label(t!("common.cancel"))
+								.outline()
+								.on_click(|_, window, cx| window.close_dialog(cx)),
+						)
+						.child(button.on_click(move |_, window, cx| {
+							on_ok(cx);
+							window.close_dialog(cx);
+						})),
+				)
+		});
 	});
 }
 

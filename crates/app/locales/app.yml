@@ -806,6 +806,51 @@ lib.remove_text:
 lib.remove:
   en: "Delete"
   ru: "Удалить"
+lib.separator_new:
+  en: "New Separator..."
+  ru: "Новый разделитель..."
+lib.separator_above:
+  en: "Add a Separator Above..."
+  ru: "Добавить разделитель выше..."
+lib.separator_title:
+  en: "Separator name, like Libraries, Clothes or Gameplay"
+  ru: "Название разделителя, например Библиотеки, Одежда или Геймплей"
+lib.separator_add:
+  en: "Add"
+  ru: "Добавить"
+lib.separator_remove:
+  en: "Remove the Separator"
+  ru: "Удалить разделитель"
+lib.group_enable:
+  en: "Turn On the Whole Group"
+  ru: "Включить всю группу"
+lib.group_disable:
+  en: "Turn Off the Whole Group"
+  ru: "Выключить всю группу"
+lib.sort_group:
+  en: "Sort Mods by Name..."
+  ru: "Сортировать моды по алфавиту..."
+lib.sort_all:
+  en: "Sort Mods in Every Group by Name..."
+  ru: "Сортировать моды во всех группах по алфавиту..."
+lib.sort_group_title:
+  en: "Sort the mods of this group by name?"
+  ru: "Отсортировать моды этой группы по алфавиту?"
+lib.sort_all_title:
+  en: "Sort the mods of every group by name?"
+  ru: "Отсортировать моды во всех группах по алфавиту?"
+lib.sort_text:
+  en: "Mods stay in their groups, and the groups keep their places. When two mods have the same file, the one lower in the list wins, so a file of one mod may now win over another."
+  ru: "Моды останутся в своих группах, а группы на своих местах. Когда у двух модов одинаковый файл, побеждает тот, что ниже в списке, так что после сортировки победитель может смениться."
+lib.sort_ok:
+  en: "Sort"
+  ru: "Отсортировать"
+lib.move_to_group:
+  en: "Move to Group"
+  ru: "Переместить в группу"
+lib.no_group:
+  en: "No group (top of the list)"
+  ru: "Без группы (в начало списка)"
 lib.tab_mod:
   en: "Mod"
   ru: "Мод"

@@ -11,6 +11,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use rust_i18n::t;
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 use s4mm_core::Event;
 use s4mm_core::engine::{Found, RequestId, Suggestion};
@@ -34,6 +35,65 @@ pub struct LibraryPanel {
 	/// What the last update check found, by library mod id.
 	found: HashMap<String, Found>,
 	_subscriptions: Vec<Subscription>,
+}
+
+/// What a row carries while it is dragged.
+#[derive(Clone)]
+struct Dragged {
+	id: String,
+	name: String,
+	/// Its place in the order when the drag started.
+	from: usize,
+	separator: bool,
+}
+
+/// The label under the pointer while dragging.
+struct DragPreview(String);
+
+impl Render for DragPreview {
+	fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+		let theme = cx.theme();
+		div()
+			.px_3()
+			.py_1()
+			.rounded(theme.radius)
+			.border_1()
+			.border_color(theme.primary)
+			.bg(theme.popover)
+			.text_color(theme.popover_foreground)
+			.text_sm()
+			.shadow_md()
+			.child(self.0.clone())
+	}
+}
+
+fn drag_preview(
+	dragged: &Dragged,
+	_: Point<Pixels>,
+	_: &mut Window,
+	cx: &mut App,
+) -> Entity<DragPreview> {
+	cx.new(|_| DragPreview(dragged.name.clone()))
+}
+
+/// A line above the row the dragged mod would land before.
+fn drop_line(style: StyleRefinement, _: &Dragged, _: &mut Window, cx: &mut App) -> StyleRefinement {
+	style.border_t_2().border_color(cx.theme().primary)
+}
+
+/// A mod dropped on a separator joins its group, so the whole heading lights up; a group
+/// dropped on it lands above it.
+fn separator_drop(
+	style: StyleRefinement,
+	dragged: &Dragged,
+	window: &mut Window,
+	cx: &mut App,
+) -> StyleRefinement {
+	if dragged.separator {
+		drop_line(style, dragged, window, cx)
+	} else {
+		style.bg(cx.theme().primary.opacity(0.2))
+	}
 }
 
 /// A newer file behind a mod's link.
@@ -434,6 +494,28 @@ impl LibraryPanel {
 		);
 	}
 
+	/// Order decides whose file wins, so sorting asks first. `id` is the separator, `None`
+	/// sorts every group.
+	fn confirm_sort(&mut self, id: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
+		let model = self.model.clone();
+		let title = match &id {
+			Some(_) => t!("lib.sort_group_title"),
+			None => t!("lib.sort_all_title"),
+		};
+		widgets::confirm(
+			title.into_owned(),
+			t!("lib.sort_text").into_owned(),
+			t!("lib.sort_ok").into_owned(),
+			false,
+			move |cx| {
+				let id = id.clone();
+				model.update(cx, |m, _| m.library_action(Action::SortGroup { id }));
+			},
+			window,
+			cx,
+		);
+	}
+
 	fn confirm_undo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
 		let model = self.model.clone();
 		widgets::confirm(
@@ -532,12 +614,15 @@ impl LibraryPanel {
 			.into_any_element()
 	}
 
+	#[allow(clippy::too_many_arguments)]
 	fn row(
 		&self,
 		ix: usize,
+		number: usize,
 		count: usize,
 		info: &ModInfo,
 		problems: usize,
+		groups: &Rc<Vec<(String, String)>>,
 		cx: &mut Context<Self>,
 	) -> AnyElement {
 		let selected = self.model.read(cx).selected_mod.as_deref() == Some(info.id.as_str());
@@ -556,8 +641,19 @@ impl LibraryPanel {
 		let up_id = id.clone();
 		let down_id = id.clone();
 		let toggle_id = id.clone();
+		let dragged = Dragged {
+			id: info.id.clone(),
+			name: info.name.clone(),
+			from: ix,
+			separator: false,
+		};
 		h_flex()
 			.id(("lib-row", ix))
+			.on_drag(dragged, drag_preview)
+			.drag_over::<Dragged>(drop_line)
+			.on_drop(cx.listener(move |this, dragged: &Dragged, _, cx| {
+				this.drop_on(dragged, ix, false, cx);
+			}))
 			.cursor_pointer()
 			.when(selected, |this| this.bg(theme.primary.opacity(0.1)))
 			.on_click(cx.listener(move |this, _, _, cx| {
@@ -594,7 +690,7 @@ impl LibraryPanel {
 					.text_sm()
 					.mono(cx)
 					.text_color(muted)
-					.child((ix + 1).to_string()),
+					.child(number.to_string()),
 			)
 			.child(
 				h_flex()
@@ -686,23 +782,338 @@ impl LibraryPanel {
 					.xsmall()
 					.ghost()
 					.dropdown_menu({
-						let (view, info, folder) =
-							(view.clone(), menu_info.clone(), folder.clone());
-						move |menu, _, _| mod_menu(menu, &view, &info, folder.as_deref())
+						let (view, info, folder, groups) = (
+							view.clone(),
+							menu_info.clone(),
+							folder.clone(),
+							groups.clone(),
+						);
+						move |menu, window, cx| {
+							let target = MenuTarget {
+								view: &view,
+								info: &info,
+								folder: folder.as_deref(),
+								groups: &groups,
+								ix,
+							};
+							mod_menu(menu, &target, window, cx)
+						}
 					}),
 			)
-			.context_menu(move |menu, _, _| mod_menu(menu, &view, &menu_info, folder.as_deref()))
+			.context_menu({
+				let groups = groups.clone();
+				move |menu, window, cx| {
+					let target = MenuTarget {
+						view: &view,
+						info: &menu_info,
+						folder: folder.as_deref(),
+						groups: &groups,
+						ix,
+					};
+					mod_menu(menu, &target, window, cx)
+				}
+			})
 			.into_any_element()
 	}
+
+	/// A heading in the order with its group's count; folding hides the mods under it.
+	fn separator_row(
+		&self,
+		ix: usize,
+		count: usize,
+		info: &ModInfo,
+		(on, members): (usize, usize),
+		cx: &mut Context<Self>,
+	) -> AnyElement {
+		let theme = cx.theme().clone();
+		let view = cx.entity().downgrade();
+		let (fold_id, up_id, down_id) = (info.id.clone(), info.id.clone(), info.id.clone());
+		let collapsed = info.collapsed;
+		let rule = || div().flex_1().h(px(1.)).bg(theme.border);
+		let menu_info = info.clone();
+		let dragged = Dragged {
+			id: info.id.clone(),
+			name: info.name.clone(),
+			from: ix,
+			separator: true,
+		};
+		h_flex()
+			.id(("lib-separator", ix))
+			.on_drag(dragged, drag_preview)
+			.drag_over::<Dragged>(separator_drop)
+			.on_drop(cx.listener(move |this, dragged: &Dragged, _, cx| {
+				this.drop_on(dragged, ix, true, cx);
+			}))
+			.gap_2()
+			.pl_2()
+			.pr_5()
+			.py_1()
+			.bg(theme.muted.opacity(0.5))
+			.border_b_1()
+			.border_color(theme.border)
+			.cursor_pointer()
+			.on_click(cx.listener(move |this, _, _, cx| {
+				let id = fold_id.clone();
+				this.act(
+					Action::SetCollapsed {
+						id,
+						collapsed: !collapsed,
+					},
+					cx,
+				);
+			}))
+			.child(
+				Icon::new(if collapsed {
+					IconName::ChevronRight
+				} else {
+					IconName::ChevronDown
+				})
+				.small()
+				.text_color(theme.primary),
+			)
+			.child(rule())
+			.child(
+				div()
+					.flex_shrink_0()
+					.max_w(px(360.))
+					.truncate()
+					.font_weight(FontWeight::SEMIBOLD)
+					.child(info.name.clone()),
+			)
+			.child(
+				div()
+					.flex_shrink_0()
+					.text_sm()
+					.text_color(theme.muted_foreground)
+					.child(format!("({on}/{members})")),
+			)
+			.child(rule())
+			.child(
+				Button::new(("lib-sep-up", ix))
+					.icon(Icon::new(IconName::ArrowUp))
+					.xsmall()
+					.ghost()
+					.disabled(ix == 0)
+					.on_click(cx.listener(move |this, _, _, cx| {
+						let id = up_id.clone();
+						this.act(
+							Action::MoveTo {
+								id,
+								index: ix.saturating_sub(1),
+							},
+							cx,
+						);
+					})),
+			)
+			.child(
+				Button::new(("lib-sep-down", ix))
+					.icon(Icon::new(IconName::ArrowDown))
+					.xsmall()
+					.ghost()
+					.disabled(ix + 1 >= count)
+					.on_click(cx.listener(move |this, _, _, cx| {
+						let id = down_id.clone();
+						this.act(Action::MoveTo { id, index: ix + 1 }, cx);
+					})),
+			)
+			.child(
+				Button::new(("lib-sep-menu", ix))
+					.icon(Icon::new(IconName::Ellipsis))
+					.xsmall()
+					.ghost()
+					.dropdown_menu({
+						let (view, info) = (view.clone(), menu_info.clone());
+						move |menu, _, _| separator_menu(menu, &view, &info, ix)
+					}),
+			)
+			.context_menu(move |menu, _, _| separator_menu(menu, &view, &menu_info, ix))
+			.into_any_element()
+	}
+
+	/// `target` is the row it was dropped on, or the length of the list for the end.
+	fn drop_on(
+		&mut self,
+		dragged: &Dragged,
+		target: usize,
+		onto_separator: bool,
+		cx: &mut Context<Self>,
+	) {
+		let Some(library) = self.model.read(cx).library.clone() else {
+			return;
+		};
+		let mods = &library.mods;
+		let action = if dragged.separator {
+			// A group lands only between groups, so it never splits another one: dragged
+			// up it goes before the group it is dropped on, dragged down after it.
+			let slot = if target >= mods.len() {
+				mods.len()
+			} else if target > dragged.from {
+				mods[target + 1..]
+					.iter()
+					.position(|m| m.separator)
+					.map_or(mods.len(), |p| target + 1 + p)
+			} else if onto_separator {
+				target
+			} else {
+				match mods[..=target].iter().rposition(|m| m.separator) {
+					Some(start) => start,
+					None => mods.iter().position(|m| m.separator).unwrap_or(mods.len()),
+				}
+			};
+			Action::MoveGroupTo {
+				id: dragged.id.clone(),
+				slot,
+			}
+		} else {
+			// Dropped on a separator, the mod becomes the first of its group.
+			let slot = if onto_separator { target + 1 } else { target };
+			let index = if dragged.from < slot { slot - 1 } else { slot };
+			if index == dragged.from {
+				return;
+			}
+			Action::MoveTo {
+				id: dragged.id.clone(),
+				index,
+			}
+		};
+		self.act(action, cx);
+	}
+
+	/// Asks for a name and puts a separator at `index`, or at the end.
+	fn add_separator(&mut self, index: Option<usize>, window: &mut Window, cx: &mut Context<Self>) {
+		let model = self.model.clone();
+		widgets::ask_text(
+			&self.dialog_input,
+			t!("lib.separator_title").into_owned(),
+			String::new(),
+			t!("lib.separator_add").into_owned(),
+			move |name, cx| {
+				if !name.is_empty() {
+					model.update(cx, |m, _| {
+						m.library_action(Action::AddSeparator { name, index })
+					});
+				}
+			},
+			window,
+			cx,
+		);
+	}
+}
+
+fn separator_menu(
+	menu: PopupMenu,
+	view: &WeakEntity<LibraryPanel>,
+	info: &ModInfo,
+	ix: usize,
+) -> PopupMenu {
+	let (rename, add, on, off, remove, sort) = (
+		view.clone(),
+		view.clone(),
+		view.clone(),
+		view.clone(),
+		view.clone(),
+		view.clone(),
+	);
+	let sort_id = info.id.clone();
+	let (a, id_on, id_off, id_remove) = (
+		info.clone(),
+		info.id.clone(),
+		info.id.clone(),
+		info.id.clone(),
+	);
+	menu.item(
+		PopupMenuItem::new(t!("lib.group_enable"))
+			.icon(Icon::new(IconName::Eye))
+			.on_click(move |_, _, cx| {
+				let id = id_on.clone();
+				let _ = on.update(cx, |this, cx| {
+					this.act(Action::SetGroupEnabled { id, enabled: true }, cx);
+				});
+			}),
+	)
+	.item(
+		PopupMenuItem::new(t!("lib.group_disable"))
+			.icon(Icon::new(IconName::EyeOff))
+			.on_click(move |_, _, cx| {
+				let id = id_off.clone();
+				let _ = off.update(cx, |this, cx| {
+					this.act(Action::SetGroupEnabled { id, enabled: false }, cx);
+				});
+			}),
+	)
+	.item(
+		PopupMenuItem::new(t!("lib.sort_group")).on_click(move |_, window, cx| {
+			let id = Some(sort_id.clone());
+			let _ = sort.update(cx, |this, cx| this.confirm_sort(id, window, cx));
+		}),
+	)
+	.separator()
+	.item(
+		PopupMenuItem::new(t!("lib.menu_rename")).on_click(move |_, window, cx| {
+			let _ = rename.update(cx, |this, cx| this.rename(&a, window, cx));
+		}),
+	)
+	.item(
+		PopupMenuItem::new(t!("lib.separator_above")).on_click(move |_, window, cx| {
+			let _ = add.update(cx, |this, cx| this.add_separator(Some(ix), window, cx));
+		}),
+	)
+	.separator()
+	.item(
+		PopupMenuItem::new(t!("lib.separator_remove"))
+			.icon(Icon::new(IconName::Trash))
+			.on_click(move |_, _, cx| {
+				let id = id_remove.clone();
+				let _ = remove.update(cx, |this, cx| this.act(Action::Remove { id }, cx));
+			}),
+	)
+}
+
+/// What the mod menu acts on.
+struct MenuTarget<'a> {
+	view: &'a WeakEntity<LibraryPanel>,
+	info: &'a ModInfo,
+	folder: Option<&'a std::path::Path>,
+	/// Separators as `(id, name)`, for "Move to group".
+	groups: &'a Rc<Vec<(String, String)>>,
+	ix: usize,
 }
 
 /// The same menu for the row's button and a right click on the row.
 fn mod_menu(
 	menu: PopupMenu,
-	view: &WeakEntity<LibraryPanel>,
-	info: &ModInfo,
-	folder: Option<&std::path::Path>,
+	target: &MenuTarget,
+	window: &mut Window,
+	cx: &mut Context<PopupMenu>,
 ) -> PopupMenu {
+	let (view, info, folder, ix) = (target.view, target.info, target.folder, target.ix);
+	let groups = target.groups.clone();
+	let (mover, adder) = (view.clone(), view.clone());
+	let move_id = info.id.clone();
+	let menu = menu
+		.submenu(t!("lib.move_to_group"), window, cx, move |mut sub, _, _| {
+			let options = std::iter::once((None, t!("lib.no_group").into_owned())).chain(
+				groups
+					.iter()
+					.map(|(id, name)| (Some(id.clone()), name.clone())),
+			);
+			for (group, name) in options {
+				let (mover, id) = (mover.clone(), move_id.clone());
+				sub = sub.item(PopupMenuItem::new(name).on_click(move |_, _, cx| {
+					let (id, group) = (id.clone(), group.clone());
+					let _ = mover.update(cx, |this, cx| {
+						this.act(Action::MoveToGroup { id, group }, cx)
+					});
+				}));
+			}
+			sub
+		})
+		.item(
+			PopupMenuItem::new(t!("lib.separator_above")).on_click(move |_, window, cx| {
+				let _ = adder.update(cx, |this, cx| this.add_separator(Some(ix), window, cx));
+			}),
+		)
+		.separator();
 	let (rename, find, link, remove) = (view.clone(), view.clone(), view.clone(), view.clone());
 	let (a, b, c) = (info.clone(), info.clone(), info.clone());
 	let id = info.id.clone();
@@ -813,7 +1224,12 @@ impl Render for LibraryPanel {
 		};
 		let filter = widgets::text(&self.filter, cx).to_lowercase();
 		let count = library.mods.len();
-		let enabled = library.mods.iter().filter(|m| m.enabled).count();
+		let enabled = library
+			.mods
+			.iter()
+			.filter(|m| m.enabled && !m.separator)
+			.count();
+		let total = library.mods.iter().filter(|m| !m.separator).count();
 		let root = library.root.clone();
 		let view = cx.entity().downgrade();
 		let has_sources = library.mods.iter().any(|m| m.source.is_some());
@@ -831,7 +1247,7 @@ impl Render for LibraryPanel {
 			.gap_2()
 			.child(div().w(px(280.)).child(Input::new(&self.filter).small()))
 			.child(div().flex_1().child(hint(
-				t!("lib.summary", enabled = enabled, count = count).into_owned(),
+				t!("lib.summary", enabled = enabled, count = total).into_owned(),
 				cx,
 			)))
 			.when(has_sources, |this| {
@@ -865,7 +1281,25 @@ impl Render for LibraryPanel {
 						let root = root.clone();
 						let view = view.clone();
 						let find = view.clone();
+						let add = view.clone();
+						let sort = view.clone();
 						menu.item(
+							PopupMenuItem::new(t!("lib.separator_new"))
+								.icon(Icon::new(IconName::Plus))
+								.on_click(move |_, window, cx| {
+									let _ = add.update(cx, |this, cx| {
+										this.add_separator(None, window, cx)
+									});
+								}),
+						)
+						.item(PopupMenuItem::new(t!("lib.sort_all")).on_click(
+							move |_, window, cx| {
+								let _ =
+									sort.update(cx, |this, cx| this.confirm_sort(None, window, cx));
+							},
+						))
+						.separator()
+						.item(
 							PopupMenuItem::new(t!("lib.identify_all"))
 								.icon(Icon::new(IconName::Search))
 								.on_click(move |_, _, cx| {
@@ -900,14 +1334,51 @@ impl Render for LibraryPanel {
 			}
 		}
 		let outside = self.model.read(cx).outside_files().len();
+		let groups: Rc<Vec<(String, String)>> = Rc::new(
+			library
+				.mods
+				.iter()
+				.filter(|m| m.separator)
+				.map(|m| (m.id.clone(), m.name.clone()))
+				.collect(),
+		);
 		let mut list = v_flex();
+		let mut number = 0;
+		let mut folded = false;
 		for (ix, info) in library.mods.iter().enumerate() {
-			if !filter.is_empty() && !info.name.to_lowercase().contains(&filter) {
+			if info.separator {
+				// Searching shows matches from every group, so headings would only get in the way.
+				if filter.is_empty() {
+					let members: Vec<&ModInfo> = library.mods[ix + 1..]
+						.iter()
+						.take_while(|m| !m.separator)
+						.collect();
+					let on = members.iter().filter(|m| m.enabled).count();
+					list = list.child(self.separator_row(ix, count, info, (on, members.len()), cx));
+				}
+				folded = info.collapsed;
+				continue;
+			}
+			number += 1;
+			if (filter.is_empty() && folded)
+				|| (!filter.is_empty() && !info.name.to_lowercase().contains(&filter))
+			{
 				continue;
 			}
 			let n = problems.get(&info.id).copied().unwrap_or(0);
-			list = list.child(self.row(ix, count, info, n, cx));
+			list = list.child(self.row(ix, number, count, info, n, &groups, cx));
 		}
+		// Dropping below the last row puts the mod or group at the end.
+		list = list.child(
+			div()
+				.id("lib-drop-end")
+				.h(px(28.))
+				.flex_shrink_0()
+				.drag_over::<Dragged>(drop_line)
+				.on_drop(cx.listener(move |this, dragged: &Dragged, _, cx| {
+					this.drop_on(dragged, count, false, cx);
+				})),
+		);
 		if outside > 0 {
 			list = list.child(self.outside_row(outside, cx));
 		}

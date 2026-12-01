@@ -61,7 +61,17 @@ pub struct LibMod {
 	/// Seconds since the Unix epoch.
 	#[serde(default)]
 	pub added: i64,
+	/// A heading in the order, like the separators of MO2: no folder, no files. The mods
+	/// after it, up to the next one, are its group.
+	#[serde(default, skip_serializing_if = "std::ops::Not::not")]
+	pub separator: bool,
+	/// The list shows the group folded.
+	#[serde(default, skip_serializing_if = "std::ops::Not::not")]
+	pub collapsed: bool,
 }
+
+/// Separator ids start with this; mod folder names never do.
+const SEPARATOR_PREFIX: &str = ":separator:";
 
 /// What a profile remembers: which mods are on and which of their files are off.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -393,6 +403,132 @@ impl Library {
 		Ok(())
 	}
 
+	/// A new separator at `index` in the order, or at the end.
+	pub fn add_separator(&mut self, name: &str, index: Option<usize>) -> String {
+		let id = (1..)
+			.map(|n| format!("{SEPARATOR_PREFIX}{n}"))
+			.find(|id| self.get(id).is_none())
+			.unwrap_or_default();
+		let entry = LibMod {
+			id: id.clone(),
+			name: name.trim().to_owned(),
+			enabled: true,
+			disabled_files: BTreeSet::new(),
+			source: None,
+			version: String::new(),
+			added: now(),
+			separator: true,
+			collapsed: false,
+		};
+		let index = index.unwrap_or(self.mods.len()).min(self.mods.len());
+		self.mods.insert(index, entry);
+		id
+	}
+
+	/// The mods after separator `id`, up to the next separator.
+	pub fn group(&self, id: &str) -> Vec<String> {
+		self.mods
+			.iter()
+			.skip_while(|m| m.id != id)
+			.skip(1)
+			.take_while(|m| !m.separator)
+			.map(|m| m.id.clone())
+			.collect()
+	}
+
+	pub fn set_group_enabled(&mut self, id: &str, enabled: bool) -> Result<(), Error> {
+		for member in self.group(id) {
+			self.set_enabled(&member, enabled)?;
+		}
+		Ok(())
+	}
+
+	/// Puts mod `id` at the end of separator `group`'s mods, or at the very top for `None`.
+	pub fn move_to_group(&mut self, id: &str, group: Option<&str>) -> Result<(), Error> {
+		let m = self
+			.mods
+			.iter()
+			.position(|m| m.id == id)
+			.map(|ix| self.mods.remove(ix))
+			.ok_or_else(|| Error::MissingMod(id.to_owned()))?;
+		let index = match group {
+			None => 0,
+			Some(group) => {
+				let start = self
+					.mods
+					.iter()
+					.position(|m| m.id == group)
+					.ok_or_else(|| Error::MissingMod(group.to_owned()))?;
+				start
+					+ 1
+					+ self.mods[start + 1..]
+						.iter()
+						.take_while(|m| !m.separator)
+						.count()
+			}
+		};
+		self.mods.insert(index, m);
+		Ok(())
+	}
+
+	/// Moves a separator and its group as one block so it lands before what is at `slot` now;
+	/// `slot` past the end puts it last.
+	pub fn move_group_to(&mut self, id: &str, slot: usize) -> Result<(), Error> {
+		let start = self
+			.mods
+			.iter()
+			.position(|m| m.id == id)
+			.ok_or_else(|| Error::MissingMod(id.to_owned()))?;
+		let len = 1 + self.group(id).len();
+		if (start..=start + len).contains(&slot) {
+			return Ok(());
+		}
+		let block: Vec<LibMod> = self.mods.drain(start..start + len).collect();
+		let at = if slot > start { slot - len } else { slot }.min(self.mods.len());
+		self.mods.splice(at..at, block);
+		Ok(())
+	}
+
+	/// Orders the mods of separator `id`'s group by name, or the mods above the first
+	/// separator for `None`. Separators and other groups stay where they are.
+	pub fn sort_group(&mut self, id: Option<&str>) -> Result<(), Error> {
+		let start = match id {
+			Some(id) => {
+				self.mods
+					.iter()
+					.position(|m| m.id == id)
+					.ok_or_else(|| Error::MissingMod(id.to_owned()))?
+					+ 1
+			}
+			None => 0,
+		};
+		let len = self.mods[start..]
+			.iter()
+			.take_while(|m| !m.separator)
+			.count();
+		self.mods[start..start + len].sort_by_cached_key(|m| m.name.to_lowercase());
+		Ok(())
+	}
+
+	/// Every group sorted on its own, the mods above the first separator too.
+	pub fn sort_all_groups(&mut self) {
+		let separators: Vec<String> = self
+			.mods
+			.iter()
+			.filter(|m| m.separator)
+			.map(|m| m.id.clone())
+			.collect();
+		let _ = self.sort_group(None);
+		for id in separators {
+			let _ = self.sort_group(Some(&id));
+		}
+	}
+
+	pub fn set_collapsed(&mut self, id: &str, collapsed: bool) -> Result<(), Error> {
+		self.get_mut(id)?.collapsed = collapsed;
+		Ok(())
+	}
+
 	/// Sends the mod's folder to the trash; deploy afterwards takes its files out of Mods.
 	pub fn remove(&mut self, id: &str) -> Result<(), Error> {
 		let dir = self.mod_dir(id);
@@ -478,6 +614,8 @@ impl Library {
 			source: None,
 			version: String::new(),
 			added: now(),
+			separator: false,
+			collapsed: false,
 		});
 		Ok(id)
 	}
@@ -619,6 +757,8 @@ impl Library {
 					source: None,
 					version: String::new(),
 					added: now(),
+					separator: false,
+					collapsed: false,
 				});
 				id
 			}
@@ -928,6 +1068,41 @@ mod tests {
 	}
 
 	#[test]
+	fn separators_group_mods() {
+		let (_temp, mods, root) = setup();
+		let (mut library, _) = import(&root, &mods, None, &[]).unwrap();
+		let tools = library.add_separator("Tools", Some(1));
+		let other = library.add_separator("Other", None);
+		let order = |l: &Library| l.mods.iter().map(|m| m.name.clone()).collect::<Vec<_>>();
+		assert_eq!(order(&library), ["Hair", "Tools", "Libs", "loose", "Other"]);
+		assert_eq!(library.group(&tools), ["Libs", "loose"]);
+
+		library.move_to_group("Hair", Some(&other)).unwrap();
+		assert_eq!(order(&library), ["Tools", "Libs", "loose", "Other", "Hair"]);
+		library.move_to_group("loose", None).unwrap();
+		assert_eq!(order(&library), ["loose", "Tools", "Libs", "Other", "Hair"]);
+
+		library.set_group_enabled(&other, false).unwrap();
+		assert!(!library.get("Hair").unwrap().enabled);
+		let report = library.deploy(&mods);
+		assert!(report.errors.is_empty(), "{:?}", report.errors);
+		assert!(!mods.join("Hair/a.package").exists());
+		library.move_group_to(&other, 0).unwrap();
+		assert_eq!(order(&library), ["Other", "Hair", "loose", "Tools", "Libs"]);
+		library.move_group_to(&other, 5).unwrap();
+		assert_eq!(order(&library), ["loose", "Tools", "Libs", "Other", "Hair"]);
+		library.move_to("Hair", 2).unwrap();
+		assert_eq!(order(&library), ["loose", "Tools", "Hair", "Libs", "Other"]);
+		library.sort_group(Some(&tools)).unwrap();
+		assert_eq!(order(&library), ["loose", "Tools", "Hair", "Libs", "Other"]);
+		library.move_to("Libs", 2).unwrap();
+		library.sort_all_groups();
+		assert_eq!(order(&library), ["loose", "Tools", "Hair", "Libs", "Other"]);
+		library.remove(&tools).unwrap();
+		assert_eq!(order(&library), ["loose", "Hair", "Libs", "Other"]);
+	}
+
+	#[test]
 	fn imports_deploys_and_undoes() {
 		let (_temp, mods, root) = setup();
 		let (mut library, report) = import(&root, &mods, None, &[]).unwrap();
@@ -977,6 +1152,8 @@ mod tests {
 			source: None,
 			version: String::new(),
 			added: 0,
+			separator: false,
+			collapsed: false,
 		});
 		library.deploy(&mods);
 		assert_eq!(
@@ -1002,6 +1179,8 @@ mod tests {
 			source: None,
 			version: String::new(),
 			added: 0,
+			separator: false,
+			collapsed: false,
 		});
 		let report = library.deploy(&mods);
 		assert_eq!(report.blocked, [PathBuf::from("Mine/m.package")]);
@@ -1068,6 +1247,8 @@ pub struct ModInfo {
 	pub version: String,
 	pub added: i64,
 	pub file_list: Vec<FileInfo>,
+	pub separator: bool,
+	pub collapsed: bool,
 }
 
 impl ModInfo {
@@ -1103,6 +1284,34 @@ pub enum Action {
 	SetFilesEnabled {
 		paths: Vec<PathBuf>,
 		enabled: bool,
+	},
+	/// A heading in the order; `index` is where it goes, the end when `None`.
+	AddSeparator {
+		name: String,
+		index: Option<usize>,
+	},
+	/// Every mod in a separator's group.
+	SetGroupEnabled {
+		id: String,
+		enabled: bool,
+	},
+	/// To the end of a separator's group, or the top for `None`.
+	MoveToGroup {
+		id: String,
+		group: Option<String>,
+	},
+	SetCollapsed {
+		id: String,
+		collapsed: bool,
+	},
+	/// The mods of a separator's group by name; `None` sorts every group.
+	SortGroup {
+		id: Option<String>,
+	},
+	/// A separator with its group, to land before what is at `slot` now.
+	MoveGroupTo {
+		id: String,
+		slot: usize,
 	},
 	/// Files of one mod, even where another mod's file hides them.
 	SetModFilesEnabled {
@@ -1197,6 +1406,9 @@ fn apply(
 	action: Action,
 	outcome: &mut Outcome,
 ) -> Option<Library> {
+	if !matches!(action, Action::Load) {
+		tracing::info!("library: {action:?}");
+	}
 	let result = match action {
 		Action::Load => return Some(library),
 		Action::Undo => {
@@ -1227,6 +1439,19 @@ fn apply(
 		Action::SetModFilesEnabled { id, paths, enabled } => paths
 			.iter()
 			.try_for_each(|path| library.set_file_enabled(&id, path, enabled)),
+		Action::AddSeparator { name, index } => {
+			library.add_separator(&name, index);
+			Ok(())
+		}
+		Action::SetGroupEnabled { id, enabled } => library.set_group_enabled(&id, enabled),
+		Action::MoveToGroup { id, group } => library.move_to_group(&id, group.as_deref()),
+		Action::SetCollapsed { id, collapsed } => library.set_collapsed(&id, collapsed),
+		Action::MoveGroupTo { id, slot } => library.move_group_to(&id, slot),
+		Action::SortGroup { id: Some(id) } => library.sort_group(Some(&id)),
+		Action::SortGroup { id: None } => {
+			library.sort_all_groups();
+			Ok(())
+		}
 		Action::Rename { id, name } => library.rename(&id, &name),
 		Action::MoveTo { id, index } => library.move_to(&id, index),
 		Action::Remove { id } => library.remove(&id),
@@ -1315,6 +1540,8 @@ impl Library {
 					version: m.version.clone(),
 					added: m.added,
 					file_list,
+					separator: m.separator,
+					collapsed: m.collapsed,
 				}
 			})
 			.collect();
