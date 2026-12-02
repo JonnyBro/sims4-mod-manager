@@ -1087,8 +1087,9 @@ mod tests {
 		let report = library.deploy(&mods);
 		assert!(report.errors.is_empty(), "{:?}", report.errors);
 		assert!(!mods.join("Hair/a.package").exists());
-		library.move_group_to(&other, 0).unwrap();
-		assert_eq!(order(&library), ["Other", "Hair", "loose", "Tools", "Libs"]);
+		// Groups go between groups; above "loose" it would take that mod into the group.
+		library.move_group_to(&other, 1).unwrap();
+		assert_eq!(order(&library), ["loose", "Other", "Hair", "Tools", "Libs"]);
 		library.move_group_to(&other, 5).unwrap();
 		assert_eq!(order(&library), ["loose", "Tools", "Libs", "Other", "Hair"]);
 		library.move_to("Hair", 2).unwrap();
