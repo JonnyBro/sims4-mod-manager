@@ -33,6 +33,8 @@ pub struct Choice {
 	pub games: Option<(u32, u32)>,
 	/// The name for the library when installed as a mod of its own.
 	pub title: String,
+	/// The file's own version, where the site gives one.
+	pub version: String,
 }
 
 /// The key of the site's download button.
@@ -123,6 +125,7 @@ pub(super) fn choices(main: Option<String>, body: &str) -> Vec<Choice> {
 			recommended: true,
 			separate: false,
 			games: None,
+			version: String::new(),
 			title: String::new(),
 		})
 		.collect();
@@ -151,6 +154,7 @@ pub(super) fn choices(main: Option<String>, body: &str) -> Vec<Choice> {
 			recommended: LATEST.iter().any(|w| lower.contains(w)),
 			separate,
 			games: game_range(&label),
+			version: String::new(),
 			title: clean_title(&label),
 			label,
 			link: anchor.href.clone(),

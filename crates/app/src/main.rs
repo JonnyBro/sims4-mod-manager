@@ -24,8 +24,22 @@ fn main() -> ExitCode {
 	if let Some(command) = args.command {
 		return cli::run(command);
 	}
-	run_window(args.files);
+	run_window(args.files.into_iter().map(from_launcher).collect());
 	ExitCode::SUCCESS
+}
+
+/// The menu entry passes files as file:// links, so it can pass nxm:// ones too.
+fn from_launcher(arg: PathBuf) -> PathBuf {
+	match arg.to_str().and_then(|a| a.strip_prefix("file://")) {
+		Some(path) => PathBuf::from(s4mm_core::links::percent_decode(path)),
+		None => arg,
+	}
+}
+
+/// A link handed over at start, such as nxm:// from Nexus, rather than a file.
+pub fn is_link(arg: &std::path::Path) -> bool {
+	arg.to_str()
+		.is_some_and(|a| a.starts_with("nxm://") || a.starts_with("https://"))
 }
 
 fn run_window(files: Vec<PathBuf>) {

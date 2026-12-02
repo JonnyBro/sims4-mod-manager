@@ -61,6 +61,9 @@ pub struct Settings {
 	/// The user's own CurseForge API key; empty means the one built in.
 	#[serde(skip_serializing_if = "String::is_empty")]
 	pub curseforge_key: String,
+	/// The person's Nexus Mods API key, from their account settings.
+	#[serde(skip_serializing_if = "String::is_empty")]
+	pub nexus_key: String,
 	/// The "session_id" cookie of patreon.com, for posts open to members only.
 	#[serde(skip_serializing_if = "String::is_empty")]
 	pub patreon_session: String,

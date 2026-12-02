@@ -277,6 +277,18 @@ async fn run(
 					sink.emit(Event::CookieFound { request, result });
 				});
 			}
+			Command::CheckNexusKey { request, key } => {
+				let sink = context.sink.clone();
+				tokio::spawn(async move {
+					let result = match crate::net::Client::new() {
+						Ok(client) => crate::links::nexus::validate(&client.with_nexus_key(&key))
+							.await
+							.map_err(|e| e.to_string()),
+						Err(e) => Err(e.to_string()),
+					};
+					sink.emit(Event::NexusUser { request, result });
+				});
+			}
 			Command::LoadInstalled { user_dir } => curseforge::load_installed(&context, user_dir),
 			Command::CfWait {
 				key,

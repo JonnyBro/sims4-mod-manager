@@ -91,6 +91,7 @@ pub(super) async fn read(client: &Client, url: &Url) -> Result<Page> {
 }
 
 fn release(name: &str, value: &Value) -> Page {
+	let tag = value["tag_name"].as_str().unwrap_or_default();
 	let mut choices: Vec<Choice> = value["assets"]
 		.as_array()
 		.into_iter()
@@ -110,6 +111,7 @@ fn release(name: &str, value: &Value) -> Page {
 				recommended: false,
 				separate: false,
 				games: None,
+				version: tag.to_owned(),
 				title: std::path::Path::new(file)
 					.file_stem()
 					.map(|s| s.to_string_lossy().into_owned())
@@ -125,7 +127,7 @@ fn release(name: &str, value: &Value) -> Page {
 	sites::unique_keys(&mut choices);
 	Page {
 		title: name.to_owned(),
-		version: value["tag_name"].as_str().unwrap_or_default().to_owned(),
+		version: tag.to_owned(),
 		choices,
 	}
 }

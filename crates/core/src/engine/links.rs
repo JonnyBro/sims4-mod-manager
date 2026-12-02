@@ -130,8 +130,9 @@ async fn install_inner(
 
 	let mods_dir = user_dir.join("Mods");
 	let unpack_dir = work_dir.join("unpack");
+	// A one-time nxm link is no use for updates; its mod page is.
 	let source_link = Source::Link {
-		url: url.to_owned(),
+		url: job.target.source.clone().unwrap_or_else(|| url.to_owned()),
 		pick: job.target.pick.clone(),
 	};
 	let site = (source_link.clone(), title.clone(), resolved.version.clone());
@@ -380,5 +381,5 @@ fn client(context: &Context) -> crate::net::Result<crate::net::Client> {
 	} else {
 		vec![("https://www.patreon.com", format!("session_id={session}"))]
 	};
-	crate::net::Client::with_cookies(&preset)
+	crate::net::Client::with_cookies(&preset).map(|c| c.with_nexus_key(&context.settings.nexus_key))
 }

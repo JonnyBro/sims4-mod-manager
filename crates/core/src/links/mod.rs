@@ -3,10 +3,11 @@
 mod github;
 mod html;
 mod mega;
+pub mod nexus;
 mod patreon;
 mod sites;
 
-pub(crate) use html::percent_decode;
+pub use html::percent_decode;
 pub use sites::{Choice, MAIN, SEPARATE};
 
 use std::future::Future;
@@ -56,6 +57,8 @@ pub enum Host {
 	Patreon,
 	/// A repository's latest release, or a file in it.
 	GitHub,
+	/// Mod pages, read through the API with the person's key.
+	Nexus,
 	/// Any other address, tried as a plain download.
 	Direct,
 }
@@ -74,6 +77,7 @@ impl Host {
 			Self::AqxaroMods => "AqxaroMods",
 			Self::Patreon => "Patreon",
 			Self::GitHub => "GitHub",
+			Self::Nexus => "Nexus Mods",
 			Self::Direct => "",
 		}
 	}
@@ -81,6 +85,9 @@ impl Host {
 
 /// Which host serves `text`, or `None` when it is not a web address.
 pub fn host_of(text: &str) -> Option<Host> {
+	if nexus::parse_nxm(text).is_some() {
+		return Some(Host::Nexus);
+	}
 	let url = parse(text).ok()?;
 	let host = url.host_str()?.trim_start_matches("www.").to_lowercase();
 	let host = match host.as_str() {
@@ -97,6 +104,7 @@ pub fn host_of(text: &str) -> Option<Host> {
 		"aqxaromods.com" => Host::AqxaroMods,
 		"patreon.com" => Host::Patreon,
 		"github.com" => Host::GitHub,
+		"nexusmods.com" => Host::Nexus,
 		h if h.starts_with("disk.yandex.") || h.starts_with("disk.360.yandex.") => Host::YandexDisk,
 		_ => Host::Direct,
 	};
@@ -165,15 +173,29 @@ pub struct Target {
 	page: Option<(Host, String, String)>,
 	/// The [`Choice::key`] taken from a page with several files, to take the same next time.
 	pub pick: Option<String>,
+	/// The link to keep for updates when it differs from the one given, such as the mod
+	/// page behind a one-time nxm link.
+	pub source: Option<String>,
 }
 
 /// Reads a mod site's page to see which file to take; other links go straight through.
 pub async fn plan(client: &Client, text: &str, pick: Option<&str>) -> Result<Plan> {
+	if let Some(nxm) = nexus::parse_nxm(text) {
+		let (title, version, _) = nexus::describe(client, &nxm).await?;
+		let pick = nexus::pick_of(client, nxm.mod_id, nxm.file_id).await?;
+		return Ok(Plan::Go(Target {
+			link: text.trim().to_owned(),
+			page: Some((Host::Nexus, title, version)),
+			pick,
+			source: Some(nexus::page_url(nxm.mod_id)),
+		}));
+	}
 	let url = parse(text)?;
 	let host = host_of(text).unwrap_or(Host::Direct);
 	let is_page = match host {
 		Host::Synthira | Host::AqxaroMods | Host::Patreon => true,
 		Host::GitHub => github::repo(&url).is_some(),
+		Host::Nexus => nexus::ids(&url).is_some(),
 		_ => false,
 	};
 	if !is_page {
@@ -181,12 +203,31 @@ pub async fn plan(client: &Client, text: &str, pick: Option<&str>) -> Result<Pla
 			link: url.to_string(),
 			page: None,
 			pick: None,
+			source: None,
 		}));
 	}
 	let page = match host {
 		Host::Patreon => patreon::read(client, &url).await?,
 		Host::GitHub => github::read(client, &url).await?,
+		Host::Nexus => nexus::read(client, &url).await?,
 		_ => sites::read(client, &url, host).await?,
+	};
+	// A Nexus link naming a file takes that file; the page without it is what gets kept.
+	let named_file = match (host, pick) {
+		(Host::Nexus, None) => nexus::ids(&url)
+			.and_then(|(_, file)| file)
+			.and_then(|file| {
+				page.choices
+					.iter()
+					.find(|c| c.link.ends_with(&format!("file_id={file}")))
+			})
+			.map(|c| c.key.clone()),
+		_ => None,
+	};
+	let pick = pick.or(named_file.as_deref());
+	let source = match host {
+		Host::Nexus => nexus::ids(&url).map(|(id, _)| nexus::page_url(id)),
+		_ => None,
 	};
 	// A pick may ask for its file as a mod of its own.
 	let (separate, wanted) = match pick.and_then(|p| p.strip_prefix(SEPARATE)) {
@@ -214,9 +255,12 @@ pub async fn plan(client: &Client, text: &str, pick: Option<&str>) -> Result<Pla
 	} else {
 		page.title
 	};
-	// The page's version is about its download button, not the other files. A release's
-	// tag is about every file in it.
-	let version = if (choice.main || host == Host::GitHub) && !separate {
+	// The page's version is about its download button, not the other files.
+	let version = if separate {
+		String::new()
+	} else if !choice.version.is_empty() {
+		choice.version.clone()
+	} else if choice.main {
 		page.version
 	} else {
 		String::new()
@@ -225,6 +269,7 @@ pub async fn plan(client: &Client, text: &str, pick: Option<&str>) -> Result<Pla
 		link: choice.link.clone(),
 		page: Some((host, title, version)),
 		pick,
+		source,
 	}))
 }
 
@@ -249,7 +294,10 @@ pub async fn latest_version(
 
 /// Finds out which files the target points to without downloading them.
 pub async fn resolve(client: &Client, target: &Target) -> Result<Resolved> {
-	let url = parse(&target.link)?;
+	let url = match nexus::parse_nxm(&target.link) {
+		Some(_) => Url::parse(&target.link).map_err(|_| Error::NotALink(target.link.clone()))?,
+		None => parse(&target.link)?,
+	};
 	let host = host_of(&target.link).unwrap_or(Host::Direct);
 	let mut resolved = resolve_file(client, &url, host).await?;
 	if let Some((site, title, version)) = &target.page {
@@ -265,6 +313,9 @@ pub async fn resolve(client: &Client, target: &Target) -> Result<Resolved> {
 }
 
 async fn resolve_file(client: &Client, url: &Url, host: Host) -> Result<Resolved> {
+	if host == Host::Nexus {
+		return nexus_file(client, url).await;
+	}
 	let url = url.clone();
 	let mut resolved = match host {
 		Host::SimFileShare => simfileshare(client, &url).await?,
@@ -275,7 +326,7 @@ async fn resolve_file(client: &Client, url: &Url, host: Host) -> Result<Resolved
 		Host::YandexDisk => yandex(client, &url).await?,
 		Host::ModsFire => modsfire(client, &url).await?,
 		// Site pages never lead to other site pages.
-		Host::Synthira | Host::AqxaroMods | Host::Patreon => {
+		Host::Synthira | Host::AqxaroMods | Host::Patreon | Host::Nexus => {
 			return Err(Error::Unsupported(url.to_string()));
 		}
 		// Repository pages went through `plan`; what is left is a file.
@@ -294,6 +345,29 @@ async fn resolve_file(client: &Client, url: &Url, host: Host) -> Result<Resolved
 		return Err(Error::Gone);
 	}
 	Ok(resolved)
+}
+
+/// A file from a Nexus page link or an nxm link.
+async fn nexus_file(client: &Client, url: &Url) -> Result<Resolved> {
+	let nxm = nexus::parse_nxm(url.as_str());
+	let (mod_id, file_id) = match &nxm {
+		Some(nxm) => (nxm.mod_id, nxm.file_id),
+		None => match nexus::ids(url) {
+			Some((mod_id, Some(file_id))) => (mod_id, file_id),
+			_ => return Err(Error::Unsupported(url.to_string())),
+		},
+	};
+	let link = nexus::download_url(client, mod_id, file_id, nxm.as_ref()).await?;
+	let name = Url::parse(&link)
+		.ok()
+		.and_then(|u| last_segment(&u))
+		.unwrap_or_default();
+	Ok(Resolved {
+		host: Host::Nexus,
+		title: String::new(),
+		files: vec![plain(link, &name)],
+		version: String::new(),
+	})
 }
 
 /// Downloads one file into `dir`; returns where it landed.

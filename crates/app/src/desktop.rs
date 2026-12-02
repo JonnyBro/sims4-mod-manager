@@ -35,7 +35,7 @@ fn desktop_entry(exe: &Path) -> String {
 	} else {
 		exe
 	};
-	DESKTOP.replace("Exec=sims4-mod-manager %F", &format!("Exec={quoted} %F"))
+	DESKTOP.replace("Exec=sims4-mod-manager %U", &format!("Exec={quoted} %U"))
 }
 
 pub fn is_installed() -> bool {
@@ -55,7 +55,24 @@ pub fn install() -> Result<(), String> {
 		std::fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()))?;
 	}
 	refresh_caches(&files);
+	handle_nxm();
 	Ok(())
+}
+
+/// Makes "Mod Manager Download" on Nexus open this app.
+fn handle_nxm() {
+	let status = std::process::Command::new("xdg-mime")
+		.args([
+			"default",
+			"sims4-mod-manager.desktop",
+			"x-scheme-handler/nxm",
+		])
+		.stdout(std::process::Stdio::null())
+		.stderr(std::process::Stdio::null())
+		.status();
+	if let Err(e) = status {
+		tracing::warn!("xdg-mime: {e}");
+	}
 }
 
 pub fn uninstall() -> Result<(), String> {
@@ -108,8 +125,8 @@ mod tests {
 	#[test]
 	fn exec_uses_full_path() {
 		let entry = desktop_entry(Path::new("/opt/s4mm/sims4-mod-manager"));
-		assert!(entry.contains("\nExec=/opt/s4mm/sims4-mod-manager %F\n"));
+		assert!(entry.contains("\nExec=/opt/s4mm/sims4-mod-manager %U\n"));
 		let entry = desktop_entry(Path::new("/home/me/My Apps/sims4-mod-manager"));
-		assert!(entry.contains("\nExec=\"/home/me/My Apps/sims4-mod-manager\" %F\n"));
+		assert!(entry.contains("\nExec=\"/home/me/My Apps/sims4-mod-manager\" %U\n"));
 	}
 }

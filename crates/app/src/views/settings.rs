@@ -18,6 +18,10 @@ pub struct SettingsView {
 	cf_key: Entity<InputState>,
 	patreon: Entity<InputState>,
 	importing: Option<s4mm_core::engine::RequestId>,
+	nexus_key: Entity<InputState>,
+	nexus_checking: Option<s4mm_core::engine::RequestId>,
+	/// Whose key it is, after a check.
+	nexus_user: Option<Result<s4mm_core::links::nexus::User, String>>,
 	_subscriptions: Vec<Subscription>,
 }
 
@@ -33,8 +37,21 @@ impl SettingsView {
 			window,
 			cx,
 		);
+		let nexus = model.read(cx).settings.nexus_key.clone();
+		let nexus_key =
+			widgets::new_input(&nexus, t!("set.nexus_placeholder").into_owned(), window, cx);
 		let subscriptions = vec![
 			cx.observe(&model, |_, _, cx| cx.notify()),
+			cx.subscribe(&nexus_key, |this, input, event: &InputEvent, cx| {
+				if matches!(event, InputEvent::Blur | InputEvent::PressEnter { .. }) {
+					let text = input.read(cx).value().trim().to_owned();
+					this.model.update(cx, |m, cx| {
+						if m.settings.nexus_key != text {
+							m.update_settings(|s| s.nexus_key = text, cx);
+						}
+					});
+				}
+			}),
 			cx.subscribe(&patreon, |this, input, event: &InputEvent, cx| {
 				if matches!(event, InputEvent::Blur | InputEvent::PressEnter { .. }) {
 					let text = input.read(cx).value().trim().to_owned();
@@ -48,13 +65,21 @@ impl SettingsView {
 			cx.subscribe_in(
 				&model,
 				window,
-				|this, _, event: &crate::model::EngineEvent, window, cx| {
-					if let s4mm_core::Event::CookieFound { request, result } = &event.0
-						&& Some(*request) == this.importing
+				|this, _, event: &crate::model::EngineEvent, window, cx| match &event.0 {
+					s4mm_core::Event::CookieFound { request, result }
+						if Some(*request) == this.importing =>
 					{
 						this.importing = None;
 						this.cookie_found(result, window, cx);
 					}
+					s4mm_core::Event::NexusUser { request, result }
+						if Some(*request) == this.nexus_checking =>
+					{
+						this.nexus_checking = None;
+						this.nexus_user = Some(result.clone());
+						cx.notify();
+					}
+					_ => {}
 				},
 			),
 			cx.subscribe(&cf_key, |this, input, event: &InputEvent, cx| {
@@ -73,8 +98,50 @@ impl SettingsView {
 			cf_key,
 			patreon,
 			importing: None,
+			nexus_key,
+			nexus_checking: None,
+			nexus_user: None,
 			_subscriptions: subscriptions,
 		}
+	}
+
+	/// Saves the key as typed and asks Nexus whose it is.
+	fn check_nexus(&mut self, cx: &mut Context<Self>) {
+		let key = self.nexus_key.read(cx).value().trim().to_owned();
+		if key.is_empty() {
+			return;
+		}
+		let request = self.model.update(cx, |m, cx| {
+			if m.settings.nexus_key != key {
+				let key = key.clone();
+				m.update_settings(|s| s.nexus_key = key, cx);
+			}
+			m.request_id()
+		});
+		self.nexus_checking = Some(request);
+		self.nexus_user = None;
+		self.model
+			.read(cx)
+			.send(s4mm_core::Command::CheckNexusKey { request, key });
+		cx.notify();
+	}
+
+	fn nexus_status(&self, cx: &App) -> Option<AnyElement> {
+		let theme = cx.theme();
+		let (text, color) = match self.nexus_user.as_ref()? {
+			Ok(user) if user.is_premium => {
+				(t!("set.nexus_premium", name = user.name), theme.success)
+			}
+			Ok(user) => (t!("set.nexus_free", name = user.name), theme.warning),
+			Err(error) => (error.clone().into(), theme.danger),
+		};
+		Some(
+			div()
+				.text_sm()
+				.text_color(color)
+				.child(text.into_owned())
+				.into_any_element(),
+		)
 	}
 
 	/// Says what will be read before anything is.
@@ -520,6 +587,29 @@ impl Render for SettingsView {
 				cx,
 			))
 			.child(hint(t!("set.patreon_hint"), cx))
+			.child(section("Nexus Mods".into()))
+			.child(field(
+				t!("set.nexus_key").into_owned(),
+				h_flex()
+					.gap_2()
+					.child(
+						div()
+							.flex_1()
+							.child(Input::new(&self.nexus_key).small().mask_toggle()),
+					)
+					.child(
+						Button::new("nexus-check")
+							.label(t!("set.nexus_check"))
+							.small()
+							.outline()
+							.loading(self.nexus_checking.is_some())
+							.disabled(self.nexus_checking.is_some())
+							.on_click(cx.listener(|this, _, _, cx| this.check_nexus(cx))),
+					),
+				cx,
+			))
+			.children(self.nexus_status(cx))
+			.child(hint(t!("set.nexus_hint"), cx))
 			.child(section(t!("set.app").into_owned()))
 			.child(field(
 				t!("set.updates").into_owned(),

@@ -427,6 +427,15 @@ impl Shell {
 		if paths.is_empty() {
 			return;
 		}
+		let (links, paths): (Vec<_>, Vec<_>) = paths.into_iter().partition(|p| crate::is_link(p));
+		for link in links {
+			let url = link.to_string_lossy().into_owned();
+			self.model.update(cx, |m, _| m.install_link(url, None));
+			self.set_page(Page::Mods, cx);
+		}
+		if paths.is_empty() {
+			return;
+		}
 		let (usable, unusable): (Vec<_>, Vec<_>) = paths
 			.into_iter()
 			.map(|p| std::path::absolute(&p).unwrap_or(p))

@@ -75,8 +75,26 @@ set.desktop_added:
   en: "The app is in the application menu."
   ru: "Приложение добавлено в меню."
 set.desktop_hint:
-  en: "Adds a shortcut with the app icon to the application menu."
-  ru: "Добавляет ярлык с иконкой в меню приложений."
+  en: "Adds a shortcut with the app icon to the application menu and makes Mod Manager Download on Nexus Mods open this app."
+  ru: "Добавляет ярлык с иконкой в меню приложений, а кнопка Mod Manager Download на Nexus Mods начинает открывать это приложение."
+set.nexus_key:
+  en: "API key"
+  ru: "Ключ API"
+set.nexus_placeholder:
+  en: "Personal API key"
+  ru: "Personal API Key"
+set.nexus_check:
+  en: "Check"
+  ru: "Проверить"
+set.nexus_premium:
+  en: "Account %{name}, Premium: files download right away."
+  ru: "Аккаунт %{name}, Premium: файлы скачиваются сразу."
+set.nexus_free:
+  en: "Account %{name}, no Premium: press Mod Manager Download on the file page and the file comes here."
+  ru: "Аккаунт %{name} без Premium: нажимайте Mod Manager Download на странице файла, и файл придёт сюда."
+set.nexus_hint:
+  en: "Take the Personal API Key at the bottom of nexusmods.com/settings/api-keys. It is stored only in the settings file on this computer and sent only to Nexus Mods. Without Premium, Nexus gives files only through its Mod Manager Download button, so add the app to the application menu below."
+  ru: "Personal API Key есть внизу страницы nexusmods.com/settings/api-keys. Ключ хранится только в файле настроек на этом компьютере и отправляется только в Nexus Mods. Без Premium Nexus отдаёт файлы только через кнопку Mod Manager Download, поэтому добавьте приложение в меню ниже."
 set.desktop_remove:
   en: "Remove"
   ru: "Убрать"
@@ -330,8 +348,8 @@ mods.install_link:
   en: "From a Link..."
   ru: "По ссылке..."
 mods.link_title:
-  en: "Install from a link\nA mod page on synthira.ru or aqxaromods.com\nA Patreon post\nA GitHub repository: its latest release is taken\nA file on SimFileShare, ModsFire, Mega, Google Drive, MediaFire, Dropbox or Yandex Disk\nA direct link to the file"
-  ru: "Установка по ссылке\nСтраница мода на synthira.ru или aqxaromods.com\nПост на Patreon\nРепозиторий на GitHub: берётся последний релиз\nФайл на SimFileShare, ModsFire, Mega, Google Drive, MediaFire, Dropbox или Яндекс Диске\nПрямая ссылка на файл"
+  en: "Install from a link\nA mod page on synthira.ru or aqxaromods.com\nA mod page on Nexus Mods (with an API key in the settings)\nA Patreon post\nA GitHub repository: its latest release is taken\nA file on SimFileShare, ModsFire, Mega, Google Drive, MediaFire, Dropbox or Yandex Disk\nA direct link to the file"
+  ru: "Установка по ссылке\nСтраница мода на synthira.ru или aqxaromods.com\nСтраница мода на Nexus Mods (нужен ключ API в настройках)\nПост на Patreon\nРепозиторий на GitHub: берётся последний релиз\nФайл на SimFileShare, ModsFire, Mega, Google Drive, MediaFire, Dropbox или Яндекс Диске\nПрямая ссылка на файл"
 mods.link_placeholder:
   en: "https://..."
   ru: "https://..."
@@ -792,8 +810,8 @@ lib.rename_title:
   en: "Rename mod"
   ru: "Переименовать мод"
 lib.link_title:
-  en: "Where %{name} comes from\nA CurseForge page or mod id\nA mod page on synthira.ru or aqxaromods.com\nA Patreon post\nA GitHub repository\nA link to the file on a file host"
-  ru: "Откуда %{name}\nСтраница или id мода на CurseForge\nСтраница мода на synthira.ru или aqxaromods.com\nПост на Patreon\nРепозиторий на GitHub\nСсылка на файл на файлообменнике"
+  en: "Where %{name} comes from\nA CurseForge page or mod id\nA mod page on synthira.ru or aqxaromods.com\nA mod page on Nexus Mods\nA Patreon post\nA GitHub repository\nA link to the file on a file host"
+  ru: "Откуда %{name}\nСтраница или id мода на CurseForge\nСтраница мода на synthira.ru или aqxaromods.com\nСтраница мода на Nexus Mods\nПост на Patreon\nРепозиторий на GitHub\nСсылка на файл на файлообменнике"
 lib.link:
   en: "Link"
   ru: "Привязать"

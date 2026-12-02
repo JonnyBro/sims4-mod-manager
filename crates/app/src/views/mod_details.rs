@@ -414,7 +414,7 @@ impl ModDetails {
 								.text_color(theme.link)
 								.hover(|this| this.underline())
 								.on_click(move |_, _, cx| cx.open_url(&open))
-								.child(format!("{label}")),
+								.child(label),
 						),
 				)
 			})

@@ -71,6 +71,11 @@ pub enum Command {
 	ImportPatreonCookie {
 		request: RequestId,
 	},
+	/// Asks Nexus Mods whose key this is; answered with [`Event::NexusUser`].
+	CheckNexusKey {
+		request: RequestId,
+		key: String,
+	},
 	/// Looks for new versions of every library mod with a source; a task, then
 	/// [`Event::SourceUpdates`]. Without a CurseForge key those mods are left out.
 	CheckSources {
@@ -182,6 +187,10 @@ pub enum Event {
 	CookieFound {
 		request: RequestId,
 		result: Result<crate::cookies::Found, String>,
+	},
+	NexusUser {
+		request: RequestId,
+		result: Result<crate::links::nexus::User, String>,
 	},
 	/// Files the browser should download, waited for in the downloads folder.
 	Awaiting(Arc<Vec<super::browser::Awaited>>),

@@ -218,6 +218,30 @@ link.patreon_locked:
 link.patreon_attachments:
   en: "Attachments"
   ru: "Вложения"
+link.nexus_no_key:
+  en: "add your Nexus Mods API key in the settings first"
+  ru: "сначала добавьте ключ API Nexus Mods в настройках"
+link.nexus_bad_key:
+  en: "Nexus Mods did not accept the API key; check it in the settings"
+  ru: "Nexus Mods не принял ключ API, проверьте его в настройках"
+link.nexus_limit:
+  en: "Nexus Mods allows a limited number of requests an hour; try again later"
+  ru: "Nexus Mods разрешает ограниченное число запросов в час, попробуйте позже"
+link.nexus_premium:
+  en: "Nexus Mods gives files through its API to Premium members only. Open %{url} and press Mod Manager Download: the file comes here on its own"
+  ru: "Nexus Mods отдаёт файлы через API только Premium. Откройте %{url} и нажмите Mod Manager Download, файл придёт сюда сам"
+link.nexus_main:
+  en: "Main files"
+  ru: "Основные файлы"
+link.nexus_update:
+  en: "Updates"
+  ru: "Обновления"
+link.nexus_optional:
+  en: "Optional files"
+  ru: "Дополнительные файлы"
+link.nexus_misc:
+  en: "Miscellaneous"
+  ru: "Разное"
 link.github_files:
   en: "Release files"
   ru: "Файлы релиза"

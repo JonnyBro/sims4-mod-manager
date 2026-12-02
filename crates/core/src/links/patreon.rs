@@ -92,6 +92,7 @@ fn post(value: &Value) -> Page {
 			recommended: false,
 			separate: false,
 			games: None,
+			version: String::new(),
 			// Named after its file when installed beside the post's main mod.
 			title: std::path::Path::new(name)
 				.file_stem()

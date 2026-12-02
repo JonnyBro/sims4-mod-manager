@@ -66,7 +66,11 @@ fn send(mut stream: UnixStream, files: &[PathBuf]) -> std::io::Result<()> {
 	stream.set_write_timeout(Some(Duration::from_secs(2)))?;
 	let mut message = Vec::new();
 	for file in files {
-		let file = std::path::absolute(file).unwrap_or_else(|_| file.clone());
+		let file = if crate::is_link(file) {
+			file.clone()
+		} else {
+			std::path::absolute(file).unwrap_or_else(|_| file.clone())
+		};
 		message.extend_from_slice(file.as_os_str().as_bytes());
 		message.push(0);
 	}

@@ -21,6 +21,8 @@ pub type Result<T, E = Error> = std::result::Result<T, E>;
 
 pub struct Client {
 	http: reqwest::Client,
+	/// The person's Nexus Mods API key; empty when they gave none.
+	nexus_key: String,
 }
 
 impl Client {
@@ -29,7 +31,10 @@ impl Client {
 			.user_agent(concat!("sims4-mod-manager/", env!("CARGO_PKG_VERSION")))
 			.build()
 			.map_err(|e| Error::Network(e.to_string()))?;
-		Ok(Self { http })
+		Ok(Self {
+			http,
+			nexus_key: String::new(),
+		})
 	}
 
 	/// Keeps cookies between requests, for hosts that tie a download to an earlier page visit.
@@ -50,7 +55,19 @@ impl Client {
 			.cookie_provider(jar)
 			.build()
 			.map_err(|e| Error::Network(e.to_string()))?;
-		Ok(Self { http })
+		Ok(Self {
+			http,
+			nexus_key: String::new(),
+		})
+	}
+
+	pub fn with_nexus_key(mut self, key: &str) -> Self {
+		key.trim().clone_into(&mut self.nexus_key);
+		self
+	}
+
+	pub fn nexus_key(&self) -> &str {
+		&self.nexus_key
 	}
 
 	/// `None` on 404.
