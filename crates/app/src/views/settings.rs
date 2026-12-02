@@ -13,11 +13,19 @@ use crate::model::Model;
 use crate::theme::Mono;
 use crate::widgets::{self, choice, field, hint, page_header};
 
+/// Sites whose sign-in can be taken from the browser.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Signin {
+	Patreon,
+	LoversLab,
+}
+
 pub struct SettingsView {
 	model: Entity<Model>,
 	cf_key: Entity<InputState>,
 	patreon: Entity<InputState>,
-	importing: Option<s4mm_core::engine::RequestId>,
+	loverslab: Entity<InputState>,
+	importing: Option<(s4mm_core::engine::RequestId, Signin)>,
 	nexus_key: Entity<InputState>,
 	nexus_checking: Option<s4mm_core::engine::RequestId>,
 	/// Whose key it is, after a check.
@@ -40,8 +48,21 @@ impl SettingsView {
 		let nexus = model.read(cx).settings.nexus_key.clone();
 		let nexus_key =
 			widgets::new_input(&nexus, t!("set.nexus_placeholder").into_owned(), window, cx);
+		let cookies = model.read(cx).settings.loverslab_cookies.clone();
+		let loverslab =
+			widgets::new_input(&cookies, t!("set.ll_placeholder").into_owned(), window, cx);
 		let subscriptions = vec![
 			cx.observe(&model, |_, _, cx| cx.notify()),
+			cx.subscribe(&loverslab, |this, input, event: &InputEvent, cx| {
+				if matches!(event, InputEvent::Blur | InputEvent::PressEnter { .. }) {
+					let text = input.read(cx).value().trim().to_owned();
+					this.model.update(cx, |m, cx| {
+						if m.settings.loverslab_cookies != text {
+							m.update_settings(|s| s.loverslab_cookies = text, cx);
+						}
+					});
+				}
+			}),
 			cx.subscribe(&nexus_key, |this, input, event: &InputEvent, cx| {
 				if matches!(event, InputEvent::Blur | InputEvent::PressEnter { .. }) {
 					let text = input.read(cx).value().trim().to_owned();
@@ -67,10 +88,11 @@ impl SettingsView {
 				window,
 				|this, _, event: &crate::model::EngineEvent, window, cx| match &event.0 {
 					s4mm_core::Event::CookieFound { request, result }
-						if Some(*request) == this.importing =>
+						if this.importing.is_some_and(|(r, _)| r == *request) =>
 					{
-						this.importing = None;
-						this.cookie_found(result, window, cx);
+						if let Some((_, site)) = this.importing.take() {
+							this.cookie_found(site, result, window, cx);
+						}
 					}
 					s4mm_core::Event::NexusUser { request, result }
 						if Some(*request) == this.nexus_checking =>
@@ -97,6 +119,7 @@ impl SettingsView {
 			model,
 			cf_key,
 			patreon,
+			loverslab,
 			importing: None,
 			nexus_key,
 			nexus_checking: None,
@@ -145,20 +168,29 @@ impl SettingsView {
 	}
 
 	/// Says what will be read before anything is.
-	fn ask_import(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+	fn ask_import(&mut self, site: Signin, window: &mut Window, cx: &mut Context<Self>) {
 		let view = cx.entity().downgrade();
+		let (title, text) = match site {
+			Signin::Patreon => (
+				t!("set.patreon_import_title"),
+				t!("set.patreon_import_text"),
+			),
+			Signin::LoversLab => (t!("set.ll_import_title"), t!("set.ll_import_text")),
+		};
 		widgets::confirm(
-			t!("set.patreon_import_title").into_owned(),
-			t!("set.patreon_import_text").into_owned(),
+			title.into_owned(),
+			text.into_owned(),
 			t!("set.patreon_import_ok").into_owned(),
 			false,
 			move |cx| {
 				let _ = view.update(cx, |this, cx| {
 					let request = this.model.update(cx, |m, _| m.request_id());
-					this.importing = Some(request);
-					this.model
-						.read(cx)
-						.send(s4mm_core::Command::ImportPatreonCookie { request });
+					this.importing = Some((request, site));
+					let command = match site {
+						Signin::Patreon => s4mm_core::Command::ImportPatreonCookie { request },
+						Signin::LoversLab => s4mm_core::Command::ImportLoversLabCookies { request },
+					};
+					this.model.read(cx).send(command);
 					cx.notify();
 				});
 			},
@@ -169,22 +201,33 @@ impl SettingsView {
 
 	fn cookie_found(
 		&mut self,
+		site: Signin,
 		result: &Result<s4mm_core::cookies::Found, String>,
 		window: &mut Window,
 		cx: &mut Context<Self>,
 	) {
 		match result {
 			Ok(found) => {
-				widgets::set_text(&self.patreon, found.value.clone(), window, cx);
+				let input = match site {
+					Signin::Patreon => &self.patreon,
+					Signin::LoversLab => &self.loverslab,
+				};
+				widgets::set_text(input, found.value.clone(), window, cx);
 				let value = found.value.clone();
 				self.model.update(cx, |m, cx| {
-					m.update_settings(|s| s.patreon_session = value, cx)
+					m.update_settings(
+						|s| match site {
+							Signin::Patreon => s.patreon_session = value,
+							Signin::LoversLab => s.loverslab_cookies = value,
+						},
+						cx,
+					)
 				});
-				let text = t!(
-					"set.patreon_imported",
-					browser = found.browser,
-					profile = found.profile
-				);
+				let key = match site {
+					Signin::Patreon => "set.patreon_imported",
+					Signin::LoversLab => "set.ll_imported",
+				};
+				let text = t!(key, browser = found.browser, profile = found.profile);
 				window.push_notification(Notification::success(text.into_owned()), cx);
 			}
 			Err(error) => window.push_notification(Notification::error(error.clone()), cx),
@@ -578,15 +621,39 @@ impl Render for SettingsView {
 							.label(t!("set.patreon_import"))
 							.small()
 							.outline()
-							.loading(self.importing.is_some())
+							.loading(self.importing.is_some_and(|(_, s)| s == Signin::Patreon))
 							.disabled(self.importing.is_some())
-							.on_click(
-								cx.listener(|this, _, window, cx| this.ask_import(window, cx)),
-							),
+							.on_click(cx.listener(|this, _, window, cx| {
+								this.ask_import(Signin::Patreon, window, cx)
+							})),
 					),
 				cx,
 			))
 			.child(hint(t!("set.patreon_hint"), cx))
+			.child(section("LoversLab".into()))
+			.child(field(
+				t!("set.patreon_session").into_owned(),
+				h_flex()
+					.gap_2()
+					.child(
+						div()
+							.flex_1()
+							.child(Input::new(&self.loverslab).small().mask_toggle()),
+					)
+					.child(
+						Button::new("ll-import")
+							.label(t!("set.patreon_import"))
+							.small()
+							.outline()
+							.loading(self.importing.is_some_and(|(_, s)| s == Signin::LoversLab))
+							.disabled(self.importing.is_some())
+							.on_click(cx.listener(|this, _, window, cx| {
+								this.ask_import(Signin::LoversLab, window, cx)
+							})),
+					),
+				cx,
+			))
+			.child(hint(t!("set.ll_hint"), cx))
 			.child(section("Nexus Mods".into()))
 			.child(field(
 				t!("set.nexus_key").into_owned(),

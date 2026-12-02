@@ -1281,7 +1281,7 @@ impl LibraryPanel {
 		cx.notify();
 	}
 
-	/// Space, Delete, Ctrl+A, Escape and the arrows while the list has focus.
+	/// Space, Delete, F2, Ctrl+A, Escape and the arrows while the list has focus.
 	fn key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
 		let keystroke = &event.keystroke;
 		let ctrl = keystroke.modifiers.control || keystroke.modifiers.platform;
@@ -1290,6 +1290,19 @@ impl LibraryPanel {
 			"escape" => self.clear_picked(cx),
 			"space" => self.set_picked_enabled(None, cx),
 			"delete" => self.confirm_remove_picked(window, cx),
+			"f2" => {
+				// The row last clicked or reached with the arrows.
+				let info = self.cursor.as_deref().and_then(|id| {
+					self.model
+						.read(cx)
+						.library
+						.as_ref()
+						.and_then(|l| l.mods.iter().find(|m| m.id == id).cloned())
+				});
+				if let Some(info) = info {
+					self.rename(&info, window, cx);
+				}
+			}
 			key @ ("up" | "down") => {
 				let at = self
 					.cursor

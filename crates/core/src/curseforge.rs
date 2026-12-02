@@ -26,7 +26,9 @@ pub fn key(settings_key: &str) -> Option<String> {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Sort {
+	/// Best match for the search text first; without text, the same as popularity.
 	#[default]
+	Relevance,
 	Popularity,
 	Updated,
 	Name,
@@ -37,7 +39,7 @@ impl Sort {
 	/// The API's `sortField` numbers.
 	fn field(self) -> u32 {
 		match self {
-			Self::Popularity => 2,
+			Self::Relevance | Self::Popularity => 2,
 			Self::Updated => 3,
 			Self::Name => 4,
 			Self::Downloads => 6,
@@ -69,6 +71,23 @@ pub struct Mod {
 	/// `Some(false)` when the author wants downloads only on the website.
 	#[serde(default)]
 	pub allow_mod_distribution: Option<bool>,
+	#[serde(default)]
+	pub screenshots: Vec<Screenshot>,
+	#[serde(default)]
+	pub categories: Vec<Category>,
+	#[serde(default)]
+	pub class_id: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Screenshot {
+	#[serde(default)]
+	pub title: String,
+	#[serde(default)]
+	pub thumbnail_url: String,
+	#[serde(default)]
+	pub url: String,
 }
 
 impl Mod {
@@ -113,7 +132,12 @@ pub struct Logo {
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Author {
+	#[serde(default)]
+	pub id: u64,
 	pub name: String,
+	/// The author's profile on the website.
+	#[serde(default)]
+	pub url: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -137,6 +161,65 @@ pub struct File {
 	/// The files inside an archive, each with its own fingerprint.
 	#[serde(default)]
 	pub modules: Vec<Module>,
+	#[serde(default)]
+	pub dependencies: Vec<Dependency>,
+	/// 1 is a release, 2 a beta, 3 an alpha.
+	#[serde(default)]
+	pub release_type: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Dependency {
+	pub mod_id: u64,
+	/// 2 is optional, 3 required, 5 incompatible; others are not about installing.
+	pub relation_type: u32,
+}
+
+impl Dependency {
+	pub const OPTIONAL: u32 = 2;
+	pub const REQUIRED: u32 = 3;
+	pub const INCOMPATIBLE: u32 = 5;
+}
+
+/// A section of the website, like "Create a Sim", or a category inside one.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Category {
+	pub id: u64,
+	pub name: String,
+	#[serde(default)]
+	pub class_id: Option<u64>,
+	#[serde(default)]
+	pub is_class: Option<bool>,
+}
+
+impl Category {
+	pub fn is_class(&self) -> bool {
+		self.is_class == Some(true)
+	}
+}
+
+/// What a search looks for besides its text.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Search {
+	pub query: String,
+	pub sort: Sort,
+	pub category: Option<Category>,
+	/// `(id, name)`; the name is only for showing.
+	pub author: Option<(u64, String)>,
+}
+
+/// Everything the mod's page in the app shows.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ModPage {
+	pub item: Mod,
+	/// Newest first.
+	pub files: Vec<File>,
+	/// The description as plain text.
+	pub description: String,
+	/// Mods any of the files depend on.
+	pub dependencies: Vec<Mod>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -164,6 +247,16 @@ impl File {
 }
 
 impl Mod {
+	/// The same mod with `file` as its main file, so installing it takes that file.
+	pub fn with_file(&self, file: &File) -> Mod {
+		let mut item = self.clone();
+		item.main_file_id = file.id;
+		if !item.latest_files.iter().any(|f| f.id == file.id) {
+			item.latest_files.push(file.clone());
+		}
+		item
+	}
+
 	/// The page that starts the download of `file_id` in a browser.
 	pub fn download_page(&self, file_id: u64) -> String {
 		format!(
@@ -176,8 +269,10 @@ impl Mod {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Page {
 	pub mods: Vec<Mod>,
-	/// How many mods match in all, for "load more".
+	/// How many mods match in all.
 	pub total: u32,
+	/// Every result is in `mods` already, ranked here, so pages are cut from it.
+	pub complete: bool,
 }
 
 #[derive(Deserialize)]
@@ -377,6 +472,7 @@ fn parse<T: for<'de> Deserialize<'de>>(bytes: &[u8]) -> Result<T, net::Error> {
 	serde_json::from_slice(bytes).map_err(|e| net::Error::Network(e.to_string()))
 }
 
+#[derive(Clone)]
 pub struct Api {
 	client: Client,
 	key: String,
@@ -398,17 +494,98 @@ impl Api {
 	}
 
 	/// `index` counts mods, not pages.
-	pub async fn search(&self, query: &str, sort: Sort, index: u32) -> Result<Page, net::Error> {
-		let url = format!(
-			"{API}/mods/search?gameId={GAME_ID}&searchFilter={}&sortField={}&sortOrder={}&index={index}&pageSize={PAGE_SIZE}",
-			encode(query),
-			sort.field(),
-			if sort == Sort::Name { "asc" } else { "desc" },
+	pub async fn search(&self, search: &Search, index: u32) -> Result<Page, net::Error> {
+		let sort = search.sort;
+		let mut url = format!(
+			"{API}/mods/search?gameId={GAME_ID}&searchFilter={}&index={index}&pageSize={PAGE_SIZE}",
+			encode(&search.query),
 		);
+		// With text and no sort the API keeps its own order of matches.
+		if sort != Sort::Relevance || search.query.trim().is_empty() {
+			url.push_str(&format!(
+				"&sortField={}&sortOrder={}",
+				sort.field(),
+				if sort == Sort::Name { "asc" } else { "desc" }
+			));
+		}
+		match &search.category {
+			Some(c) if c.is_class() => url.push_str(&format!("&classId={}", c.id)),
+			Some(c) => url.push_str(&format!("&categoryId={}", c.id)),
+			None => {}
+		}
+		if let Some((author, _)) = &search.author {
+			url.push_str(&format!("&authorId={author}"));
+		}
 		let response: SearchResponse = parse(&self.client.get(&url, &self.headers()).await?)?;
 		Ok(Page {
 			mods: response.data,
 			total: response.pagination.total_count,
+			complete: false,
+		})
+	}
+
+	/// The API matches the text almost as typed. This asks it for the whole text, each
+	/// word and the start of long words, then ranks what came back here.
+	pub async fn smart_search(&self, search: &Search) -> Result<Page, net::Error> {
+		let mut tasks = tokio::task::JoinSet::new();
+		for (n, query) in candidate_queries(&search.query).into_iter().enumerate() {
+			// The API also searches descriptions, so common words bury the mod named by
+			// them; the whole text is read deeper and from two sides.
+			let reads: &[(Sort, u32)] = if n == 0 {
+				&[
+					(Sort::Relevance, 0),
+					(Sort::Relevance, 1),
+					(Sort::Popularity, 0),
+					(Sort::Popularity, 1),
+					(Sort::Downloads, 0),
+					(Sort::Downloads, 1),
+				]
+			} else {
+				&[(Sort::Relevance, 0), (Sort::Popularity, 0)]
+			};
+			for &(sort, page) in reads {
+				let api = self.clone();
+				let asked = Search {
+					query: query.clone(),
+					sort,
+					..search.clone()
+				};
+				tasks.spawn(async move { api.search(&asked, page * PAGE_SIZE).await });
+			}
+		}
+		let mut found: Vec<Mod> = Vec::new();
+		let mut error = None;
+		while let Some(done) = tasks.join_next().await {
+			match done {
+				Ok(Ok(page)) => {
+					for item in page.mods {
+						if !found.iter().any(|m| m.id == item.id) {
+							found.push(item);
+						}
+					}
+				}
+				Ok(Err(e)) => error = Some(e),
+				Err(e) => error = Some(net::Error::Network(e.to_string())),
+			}
+		}
+		if found.is_empty()
+			&& let Some(error) = error
+		{
+			return Err(error);
+		}
+		let mut mods = rank(&search.query, found);
+		match search.sort {
+			Sort::Relevance => {}
+			Sort::Popularity | Sort::Downloads => {
+				mods.sort_by(|a, b| b.download_count.total_cmp(&a.download_count));
+			}
+			Sort::Updated => mods.sort_by(|a, b| b.date_modified.cmp(&a.date_modified)),
+			Sort::Name => mods.sort_by_cached_key(|m| m.name.to_lowercase()),
+		}
+		Ok(Page {
+			total: mods.len() as u32,
+			mods,
+			complete: true,
 		})
 	}
 
@@ -456,6 +633,81 @@ impl Api {
 		Ok(response.data)
 	}
 
+	/// The mod's files, newest first.
+	pub async fn files(&self, mod_id: u64) -> Result<Vec<File>, net::Error> {
+		let url = format!("{API}/mods/{mod_id}/files?pageSize={PAGE_SIZE}");
+		let response: Data<Vec<File>> = parse(&self.client.get(&url, &self.headers()).await?)?;
+		let mut files = response.data;
+		files.sort_by(|a, b| b.file_date.cmp(&a.file_date));
+		Ok(files)
+	}
+
+	/// What changed in a file, as plain text; empty when the author wrote nothing.
+	pub async fn changelog(&self, mod_id: u64, file_id: u64) -> Result<String, net::Error> {
+		let url = format!("{API}/mods/{mod_id}/files/{file_id}/changelog");
+		let response: Data<String> = parse(&self.client.get(&url, &self.headers()).await?)?;
+		Ok(html_to_text(&response.data))
+	}
+
+	/// Every mod of an author, most downloaded first; the API stops at 10 000 results.
+	pub async fn author_mods(&self, author: u64) -> Result<Vec<Mod>, net::Error> {
+		let search = Search {
+			sort: Sort::Downloads,
+			author: Some((author, String::new())),
+			..Search::default()
+		};
+		let mut mods = Vec::new();
+		loop {
+			let page = self.search(&search, mods.len() as u32).await?;
+			let done = page.mods.is_empty();
+			mods.extend(page.mods);
+			if done || mods.len() as u32 >= page.total || mods.len() as u32 + PAGE_SIZE > 10_000 {
+				return Ok(mods);
+			}
+		}
+	}
+
+	/// The mod's description as plain text.
+	pub async fn description(&self, mod_id: u64) -> Result<String, net::Error> {
+		let url = format!("{API}/mods/{mod_id}/description");
+		let response: Data<String> = parse(&self.client.get(&url, &self.headers()).await?)?;
+		Ok(html_to_text(&response.data))
+	}
+
+	pub async fn categories(&self) -> Result<Vec<Category>, net::Error> {
+		let url = format!("{API}/categories?gameId={GAME_ID}");
+		let response: Data<Vec<Category>> = parse(&self.client.get(&url, &self.headers()).await?)?;
+		Ok(response.data)
+	}
+
+	pub async fn mod_page(&self, mod_id: u64) -> Result<ModPage, net::Error> {
+		let item = self
+			.mods(&[mod_id])
+			.await?
+			.into_iter()
+			.next()
+			.ok_or(net::Error::Status(404))?;
+		let files = self.files(mod_id).await?;
+		// A broken description should not hide the files.
+		let description = self.description(mod_id).await.unwrap_or_default();
+		let mut ids: Vec<u64> = files
+			.iter()
+			.chain(&item.latest_files)
+			.flat_map(|f| &f.dependencies)
+			.filter(|d| d.mod_id != mod_id)
+			.map(|d| d.mod_id)
+			.collect();
+		ids.sort_unstable();
+		ids.dedup();
+		let dependencies = self.mods(&ids).await.unwrap_or_default();
+		Ok(ModPage {
+			item,
+			files,
+			description,
+			dependencies,
+		})
+	}
+
 	pub async fn file(&self, mod_id: u64, file_id: u64) -> Result<File, net::Error> {
 		let url = format!("{API}/mods/{mod_id}/files/{file_id}");
 		let response: Data<File> = parse(&self.client.get(&url, &self.headers()).await?)?;
@@ -472,6 +724,196 @@ impl Api {
 	pub fn client(&self) -> &Client {
 		&self.client
 	}
+}
+
+/// Words people add that say nothing about which mod they mean.
+const FILLER: [&str; 14] = [
+	"the", "a", "an", "and", "of", "for", "by", "with", "to", "in", "on", "cc", "sims", "ts4",
+];
+
+/// Lowercase words of letters and digits.
+fn words(text: &str) -> Vec<String> {
+	text.to_lowercase()
+		.split(|c: char| !c.is_alphanumeric())
+		.filter(|w| !w.is_empty())
+		.map(str::to_owned)
+		.collect()
+}
+
+/// The words that tell mods apart; all of them when every one is filler.
+fn meaningful(text: &str) -> Vec<String> {
+	let all = words(text);
+	let kept: Vec<String> = all
+		.iter()
+		.filter(|w| w.chars().count() >= 2 && !FILLER.contains(&w.as_str()))
+		.cloned()
+		.collect();
+	if kept.is_empty() { all } else { kept }
+}
+
+/// What to ask the API for: the text, its words, and the start of long words so a
+/// typo near the end still finds the mod.
+fn candidate_queries(query: &str) -> Vec<String> {
+	let query = query.trim();
+	let mut out = vec![query.to_owned()];
+	// A two-letter word alone matches half the site.
+	let kept: Vec<String> = meaningful(query)
+		.into_iter()
+		.filter(|w| w.chars().count() >= 3)
+		.collect();
+	if kept.len() > 1 {
+		out.extend(kept.iter().cloned());
+	}
+	for word in &kept {
+		let chars: Vec<char> = word.chars().collect();
+		if chars.len() >= 6 {
+			out.push(chars[..chars.len() * 2 / 3].iter().collect());
+		}
+	}
+	let mut seen = Vec::new();
+	out.retain(|q| {
+		!q.is_empty() && !seen.contains(&q.to_lowercase()) && {
+			seen.push(q.to_lowercase());
+			true
+		}
+	});
+	out.truncate(4);
+	out
+}
+
+/// Edits between two words, a swap of neighbours counting as one.
+fn distance(a: &str, b: &str) -> usize {
+	let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+	let mut rows = vec![vec![0usize; b.len() + 1]; a.len() + 1];
+	for (i, row) in rows.iter_mut().enumerate() {
+		row[0] = i;
+	}
+	for (j, cell) in rows[0].iter_mut().enumerate() {
+		*cell = j;
+	}
+	for i in 1..=a.len() {
+		for j in 1..=b.len() {
+			let cost = usize::from(a[i - 1] != b[j - 1]);
+			let mut best = (rows[i - 1][j] + 1)
+				.min(rows[i][j - 1] + 1)
+				.min(rows[i - 1][j - 1] + cost);
+			if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
+				best = best.min(rows[i - 2][j - 2] + 1);
+			}
+			rows[i][j] = best;
+		}
+	}
+	rows[a.len()][b.len()]
+}
+
+/// The same word give or take a typo: one for short words, two for long ones.
+fn close(a: &str, b: &str) -> bool {
+	let len = a.chars().count().max(b.chars().count());
+	len >= 4 && distance(a, b) <= if len <= 6 { 1 } else { 2 }
+}
+
+/// How well one query word fits a list of words: whole, its start, inside, or with a typo.
+fn fit(word: &str, list: &[String]) -> f64 {
+	list.iter()
+		.map(|w| {
+			if w == word {
+				1.0
+			} else if w.starts_with(word)
+				|| (word.starts_with(w.as_str()) && w.chars().count() >= 3)
+			{
+				0.75
+			} else if word.chars().count() >= 3 && w.contains(word) {
+				0.6
+			} else if close(word, w) {
+				0.5
+			} else {
+				0.0
+			}
+		})
+		.fold(0.0, f64::max)
+}
+
+fn score(query: &str, item: &Mod) -> f64 {
+	let asked = meaningful(query);
+	if asked.is_empty() {
+		return 0.0;
+	}
+	let name = words(&item.name);
+	let author = words(&item.author());
+	let summary = words(&item.summary);
+	let mut total = 0.0;
+	let mut matched = 0;
+	for word in &asked {
+		let best = (3.0 * fit(word, &name))
+			.max(2.0 * fit(word, &author))
+			.max(1.0 * fit(word, &summary));
+		if best > 0.0 {
+			matched += 1;
+		}
+		total += best;
+	}
+	if total == 0.0 {
+		return 0.0;
+	}
+	let phrase = query.trim().to_lowercase();
+	if !phrase.is_empty() && item.name.to_lowercase().contains(&phrase) {
+		total += 4.0;
+	}
+	if matched == asked.len() {
+		total += 2.0;
+	}
+	// Among equal matches the mod more people use comes first.
+	total + (item.download_count + 1.0).log10() * 0.15
+}
+
+/// The mods that fit the query, best first; those that fit nothing are dropped.
+pub fn rank(query: &str, mods: Vec<Mod>) -> Vec<Mod> {
+	let mut scored: Vec<(f64, Mod)> = mods
+		.into_iter()
+		.map(|m| (score(query, &m), m))
+		.filter(|(s, _)| *s > 0.0)
+		.collect();
+	scored.sort_by(|a, b| b.0.total_cmp(&a.0));
+	scored.into_iter().map(|(_, m)| m).collect()
+}
+
+/// Paragraphs and list items on lines of their own, tags gone.
+pub fn html_to_text(html: &str) -> String {
+	let mut out = String::with_capacity(html.len());
+	let mut rest = html;
+	while let Some(open) = rest.find('<') {
+		out.push_str(&rest[..open]);
+		let Some(close) = rest[open..].find('>') else {
+			rest = "";
+			break;
+		};
+		let tag = rest[open + 1..open + close]
+			.trim_start_matches('/')
+			.to_ascii_lowercase();
+		let name = tag
+			.split(|c: char| c.is_whitespace() || c == '/')
+			.next()
+			.unwrap_or("");
+		match name {
+			"br" | "p" | "div" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "tr" | "ul" | "ol" => {
+				out.push('\n')
+			}
+			"li" if !rest[open + 1..].starts_with('/') => out.push_str("\n- "),
+			_ => {}
+		}
+		rest = &rest[open + close + 1..];
+	}
+	out.push_str(rest);
+	let text = crate::links::decode_entities(&out);
+	// No more than one empty line in a row.
+	let mut lines: Vec<&str> = Vec::new();
+	for line in text.lines().map(str::trim_end) {
+		if line.trim().is_empty() && lines.last().is_none_or(|l| l.trim().is_empty()) {
+			continue;
+		}
+		lines.push(line);
+	}
+	lines.join("\n").trim().to_owned()
 }
 
 /// Percent-encodes a query parameter.
@@ -523,6 +965,60 @@ mod tests {
 		assert_eq!(found.len(), 1);
 		assert_eq!(found[0].mod_id, 5);
 		assert_eq!(found[0].fingerprints, [111]);
+	}
+
+	fn named(id: u64, name: &str, author: &str, downloads: f64) -> Mod {
+		serde_json::from_value(serde_json::json!({
+			"id": id, "name": name, "authors": [{"name": author}], "downloadCount": downloads
+		}))
+		.unwrap()
+	}
+
+	#[test]
+	fn ranks_loose_queries() {
+		let mods = vec![
+			named(1, "Eyelashes ~ Part 1, 2 and 3", "miikocc", 5e6),
+			named(2, "3D Lashes Remake", "someone", 1e5),
+			named(3, "Better Exceptions", "TwistedMexi", 9e6),
+			named(4, "MC Command Center", "Deaderpool", 2e7),
+		];
+		let ids = |q: &str| {
+			rank(q, mods.clone())
+				.iter()
+				.map(|m| m.id)
+				.collect::<Vec<_>>()
+		};
+		assert_eq!(ids("eyelashes 3")[0], 1);
+		assert_eq!(ids("eyelahses")[0], 1);
+		assert_eq!(ids("command centre")[0], 4);
+		assert_eq!(ids("mexi")[0], 3);
+		assert!(ids("zzzz").is_empty());
+	}
+
+	#[test]
+	fn names_beat_descriptions() {
+		let mut career = named(1, "Artist (Active) Career", "KiaraSims4Mods", 7e5);
+		career.summary = "This is an active career for Sims who like to Paint.".into();
+		let knocking = named(2, "Who Is Knocking?", "TURBODRIVER", 1e4);
+		assert_eq!(rank("who is", vec![career, knocking])[0].id, 2);
+		assert_eq!(candidate_queries("who is"), ["who is"]);
+	}
+
+	#[test]
+	fn asks_for_words_and_starts() {
+		assert_eq!(
+			candidate_queries("the eyelashes cc"),
+			["the eyelashes cc", "eyelas"]
+		);
+		assert_eq!(distance("eyelahses", "eyelashes"), 1);
+		assert!(close("centre", "center"));
+		assert!(!close("hair", "hat"));
+	}
+
+	#[test]
+	fn turns_descriptions_into_text() {
+		let html = "<p>Hi &amp; welcome</p><p><br></p><ul><li>One</li><li>Two</li></ul><p>Bye</p>";
+		assert_eq!(html_to_text(html), "Hi & welcome\n\n- One\n- Two\n\nBye");
 	}
 
 	#[test]

@@ -47,7 +47,7 @@ fn io(path: &Path) -> impl FnOnce(std::io::Error) -> Error + '_ {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LibMod {
-	/// The folder under `mods/`; never changes.
+	/// The folder under `mods/`; follows the name when the mod is renamed.
 	pub id: String,
 	pub name: String,
 	pub enabled: bool,
@@ -381,6 +381,50 @@ impl Library {
 		Ok(())
 	}
 
+	/// Renames the mod and its folders: the one in the library and, when all its files sit
+	/// in one folder, that folder in Mods. Deploy afterwards moves the files in Mods.
+	pub fn rename_with_folders(&mut self, id: &str, name: &str) -> Result<String, Error> {
+		self.rename(id, name)?;
+		let name = name.trim();
+		let wanted = folder_name(name);
+		if name.is_empty() || self.get(id).is_some_and(|m| m.separator) {
+			return Ok(id.to_owned());
+		}
+		let dir = self.mod_dir(id);
+		if let Some(top) = single_folder(&dir)
+			&& top != wanted
+			&& !dir.join(&wanted).exists()
+		{
+			std::fs::rename(dir.join(&top), dir.join(&wanted)).map_err(io(&dir.join(&top)))?;
+			let moved = |path: &PathBuf| match path.strip_prefix(&top) {
+				Ok(rest) => Path::new(&wanted).join(rest),
+				Err(_) => path.clone(),
+			};
+			let m = self.get_mut(id)?;
+			m.disabled_files = m.disabled_files.iter().map(moved).collect();
+			for profile in self.profiles.values_mut() {
+				if let Some(files) = profile.disabled_files.get_mut(id) {
+					*files = files.iter().map(moved).collect();
+				}
+			}
+		}
+		if wanted == id {
+			return Ok(id.to_owned());
+		}
+		let new = self.new_id(name);
+		std::fs::rename(&dir, self.mod_dir(&new)).map_err(io(&dir))?;
+		self.get_mut(id)?.id = new.clone();
+		for profile in self.profiles.values_mut() {
+			if profile.enabled.remove(id) {
+				profile.enabled.insert(new.clone());
+			}
+			if let Some(files) = profile.disabled_files.remove(id) {
+				profile.disabled_files.insert(new.clone(), files);
+			}
+		}
+		Ok(new)
+	}
+
 	/// Moves a mod to `index` in the order; later mods win.
 	pub fn move_to(&mut self, id: &str, index: usize) -> Result<(), Error> {
 		let from = self
@@ -580,24 +624,7 @@ impl Library {
 
 	/// A folder name from `name` that no other mod uses.
 	fn new_id(&self, name: &str) -> String {
-		let base: String = name
-			.chars()
-			.map(|c| {
-				if c == '/' || c == '\\' || c.is_control() {
-					'_'
-				} else {
-					c
-				}
-			})
-			.collect::<String>()
-			.trim()
-			.trim_start_matches('.')
-			.to_owned();
-		let base = if base.is_empty() {
-			"mod".to_owned()
-		} else {
-			base
-		};
+		let base = folder_name(name);
 		let taken = |id: &str| self.mods.iter().any(|m| m.id == id) || self.mod_dir(id).exists();
 		if !taken(&base) {
 			return base;
@@ -1023,6 +1050,38 @@ fn move_file(from: &Path, to: &Path) -> std::io::Result<()> {
 	}
 }
 
+/// `name` as a folder name: no slashes or control characters, not hidden, never empty.
+fn folder_name(name: &str) -> String {
+	let base: String = name
+		.chars()
+		.map(|c| {
+			if c == '/' || c == '\\' || c.is_control() {
+				'_'
+			} else {
+				c
+			}
+		})
+		.collect::<String>()
+		.trim()
+		.trim_start_matches('.')
+		.to_owned();
+	if base.is_empty() {
+		"mod".to_owned()
+	} else {
+		base
+	}
+}
+
+/// The name of the only thing in `dir`, when that is a folder.
+fn single_folder(dir: &Path) -> Option<String> {
+	let mut entries = std::fs::read_dir(dir).ok()?.flatten();
+	let only = entries.next()?;
+	if entries.next().is_some() || !only.path().is_dir() {
+		return None;
+	}
+	Some(only.file_name().to_string_lossy().into_owned())
+}
+
 fn collect(root: &Path, dir: &Path, out: &mut Vec<PathBuf>) {
 	let Ok(read) = std::fs::read_dir(dir) else {
 		return;
@@ -1099,6 +1158,37 @@ mod tests {
 		write(&mods.join("loose.package"), b"l");
 		write(&mods.join("Resource.cfg"), b"Priority 500");
 		(temp, mods, root)
+	}
+
+	#[test]
+	fn renames_folders_with_the_mod() {
+		let (_temp, mods, root) = setup();
+		let (mut library, _) = import(&root, &mods, None, &[]).unwrap();
+		let disabled: Vec<PathBuf> = library
+			.get("Hair")
+			.unwrap()
+			.disabled_files
+			.iter()
+			.cloned()
+			.collect();
+		let id = library.rename_with_folders("Hair", "Long Hair").unwrap();
+		assert_eq!(id, "Long Hair");
+		let m = library.get(&id).unwrap();
+		assert_eq!(m.name, "Long Hair");
+		assert!(m.disabled_files.iter().all(|p| p.starts_with("Long Hair")));
+		assert_eq!(m.disabled_files.len(), disabled.len());
+		assert!(library.mod_dir(&id).join("Long Hair/a.package").is_file());
+		assert!(!library.mod_dir("Hair").exists());
+		let report = library.deploy(&mods);
+		assert!(report.errors.is_empty(), "{:?}", report.errors);
+		assert!(mods.join("Long Hair/a.package").exists());
+		assert!(!mods.join("Hair/a.package").exists());
+
+		// Loose files have no folder of their own in Mods; only the library one moves.
+		let id = library.rename_with_folders("loose", "Loose One").unwrap();
+		assert!(library.mod_dir(&id).join("loose.package").is_file());
+		library.deploy(&mods);
+		assert!(mods.join("loose.package").exists());
 	}
 
 	#[test]
@@ -1548,7 +1638,7 @@ fn change(library: &mut Library, mods_dir: &Path, action: Action) -> Result<(), 
 			library.sort_all_groups();
 			Ok(())
 		}
-		Action::Rename { id, name } => library.rename(&id, &name),
+		Action::Rename { id, name } => library.rename_with_folders(&id, &name).map(|_| ()),
 		Action::MoveTo { id, index } => library.move_to(&id, index),
 		Action::Remove { id } => library.remove(&id),
 		Action::Adopt { name, files } => library.adopt(mods_dir, &name, &files).map(|_| ()),

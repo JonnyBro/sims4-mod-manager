@@ -59,7 +59,10 @@ pub(super) async fn read(client: &Client, url: &Url, host: Host) -> Result<Page>
 /// A link the manager can download from; a site's referral link is not one.
 fn is_file_link(link: &str) -> bool {
 	match host_of(link) {
-		None | Some(Host::Direct | Host::Synthira | Host::AqxaroMods | Host::Patreon) => false,
+		None
+		| Some(
+			Host::Direct | Host::Synthira | Host::AqxaroMods | Host::Patreon | Host::LoversLab,
+		) => false,
 		// A repository on a mod page is usually something the mod needs, not its file.
 		Some(Host::GitHub) => Url::parse(link)
 			.ok()
@@ -207,7 +210,7 @@ fn is_separate(section: &str) -> bool {
 	!VERSIONS.iter().any(|w| section.contains(w)) && OWN.iter().any(|w| section.contains(w))
 }
 
-fn is_separate_label(label: &str) -> bool {
+pub(super) fn is_separate_label(label: &str) -> bool {
 	["перевод", "translation", "русификатор"]
 		.iter()
 		.any(|w| label.contains(w))
@@ -240,7 +243,7 @@ fn clean_title(label: &str) -> String {
 }
 
 /// Game versions in a line: "[Для 1.123-1.128]", "for 1.52 - 1.59", or "1.128+".
-fn game_range(label: &str) -> Option<(u32, u32)> {
+pub(super) fn game_range(label: &str) -> Option<(u32, u32)> {
 	// Game updates since 2018 are 1.40 and up; smaller numbers are mod versions.
 	const OLDEST: u32 = 40;
 	let bytes = label.as_bytes();

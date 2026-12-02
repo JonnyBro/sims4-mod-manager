@@ -373,13 +373,18 @@ async fn check_curseforge(
 		.collect()
 }
 
-/// A client that carries the person's Patreon sign-in, if they gave one.
+/// A client that carries the person's Patreon and LoversLab sign-ins, if they gave them.
 fn client(context: &Context) -> crate::net::Result<crate::net::Client> {
 	let session = context.settings.patreon_session.trim();
-	let preset: Vec<(&str, String)> = if session.is_empty() {
-		Vec::new()
-	} else {
-		vec![("https://www.patreon.com", format!("session_id={session}"))]
-	};
+	let mut preset: Vec<(&str, String)> = Vec::new();
+	if !session.is_empty() {
+		preset.push(("https://www.patreon.com", format!("session_id={session}")));
+	}
+	for pair in context.settings.loverslab_cookies.split(';') {
+		let pair = pair.trim();
+		if pair.contains('=') {
+			preset.push(("https://www.loverslab.com", pair.to_owned()));
+		}
+	}
 	crate::net::Client::with_cookies(&preset).map(|c| c.with_nexus_key(&context.settings.nexus_key))
 }

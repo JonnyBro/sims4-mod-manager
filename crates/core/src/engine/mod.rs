@@ -233,18 +233,47 @@ async fn run(
 			Command::CfSearch {
 				request,
 				key,
-				query,
-				sort,
+				search,
 				index,
 			} => {
 				tokio::spawn(curseforge::search(
 					context.clone(),
 					request,
 					key,
-					query,
-					sort,
+					search,
 					index,
 				));
+			}
+			Command::CfModPage {
+				request,
+				key,
+				mod_id,
+			} => {
+				tokio::spawn(curseforge::mod_page(context.clone(), request, key, mod_id));
+			}
+			Command::CfChangelog {
+				request,
+				key,
+				mod_id,
+				file_id,
+			} => {
+				tokio::spawn(curseforge::changelog(
+					context.clone(),
+					request,
+					key,
+					mod_id,
+					file_id,
+				));
+			}
+			Command::CfAuthor {
+				request,
+				key,
+				author,
+			} => {
+				tokio::spawn(curseforge::author(context.clone(), request, key, author));
+			}
+			Command::CfCategories { request, key } => {
+				tokio::spawn(curseforge::categories(context.clone(), request, key));
 			}
 			Command::CfMods { request, key, ids } => {
 				tokio::spawn(curseforge::mods(context.clone(), request, key, ids));
@@ -274,6 +303,25 @@ async fn run(
 				let sink = context.sink.clone();
 				tokio::task::spawn_blocking(move || {
 					let result = crate::cookies::find("patreon.com", "session_id");
+					sink.emit(Event::CookieFound { request, result });
+				});
+			}
+			Command::ImportLoversLabCookies { request } => {
+				let sink = context.sink.clone();
+				tokio::task::spawn_blocking(move || {
+					let [main, extra @ ..] = crate::links::loverslab::COOKIES;
+					let result = crate::cookies::find_many("loverslab.com", main, &extra).and_then(
+						|(mut found, others)| {
+							// The member id alone is a session that ends with the browser.
+							if !others.iter().any(|(name, _)| name == "ips4_login_key") {
+								return Err(t!("link.loverslab_remember").into_owned());
+							}
+							let mut pairs = vec![format!("{main}={}", found.value)];
+							pairs.extend(others.iter().map(|(n, v)| format!("{n}={v}")));
+							found.value = pairs.join("; ");
+							Ok(found)
+						},
+					);
 					sink.emit(Event::CookieFound { request, result });
 				});
 			}

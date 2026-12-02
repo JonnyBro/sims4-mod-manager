@@ -4,7 +4,7 @@ use std::sync::Arc;
 use rust_i18n::t;
 
 use super::{Context, Event, RequestId, TaskKind, TaskState};
-use crate::curseforge::{Api, File, Mod, Sort};
+use crate::curseforge::{Api, File, Mod};
 use crate::installed::{self, Record, Source};
 
 fn api(key: String) -> Result<Api, String> {
@@ -15,13 +15,17 @@ pub(super) async fn search(
 	context: Context,
 	request: RequestId,
 	key: String,
-	query: String,
-	sort: Sort,
+	search: crate::curseforge::Search,
 	index: u32,
 ) {
 	let result = match api(key) {
+		Ok(api) if !search.query.trim().is_empty() => api
+			.smart_search(&search)
+			.await
+			.map(Arc::new)
+			.map_err(|e| e.to_string()),
 		Ok(api) => api
-			.search(&query, sort, index)
+			.search(&search, index)
 			.await
 			.map(Arc::new)
 			.map_err(|e| e.to_string()),
@@ -32,6 +36,59 @@ pub(super) async fn search(
 		index,
 		result,
 	});
+}
+
+pub(super) async fn mod_page(context: Context, request: RequestId, key: String, mod_id: u64) {
+	let result = match api(key) {
+		Ok(api) => api
+			.mod_page(mod_id)
+			.await
+			.map(Arc::new)
+			.map_err(|e| e.to_string()),
+		Err(e) => Err(e),
+	};
+	context.sink.emit(Event::CfModPage { request, result });
+}
+
+pub(super) async fn changelog(
+	context: Context,
+	request: RequestId,
+	key: String,
+	mod_id: u64,
+	file_id: u64,
+) {
+	let result = match api(key) {
+		Ok(api) => api
+			.changelog(mod_id, file_id)
+			.await
+			.map_err(|e| e.to_string()),
+		Err(e) => Err(e),
+	};
+	context.sink.emit(Event::CfChangelog { request, result });
+}
+
+pub(super) async fn author(context: Context, request: RequestId, key: String, author: u64) {
+	let result = match api(key) {
+		Ok(api) => api
+			.author_mods(author)
+			.await
+			.map(Arc::new)
+			.map_err(|e| e.to_string()),
+		Err(e) => Err(e),
+	};
+	context.sink.emit(Event::CfAuthor { request, result });
+}
+
+pub(super) async fn categories(context: Context, request: RequestId, key: String) {
+	let result = match api(key) {
+		Ok(api) => api
+			.categories()
+			.await
+			.map(Arc::new)
+			.map_err(|e| e.to_string()),
+		Err(e) => Err(e),
+	};
+	context.sink.emit(Event::CfCategories { request, result });
 }
 
 pub(super) async fn mods(context: Context, request: RequestId, key: String, ids: Vec<u64>) {

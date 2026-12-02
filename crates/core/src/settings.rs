@@ -61,6 +61,9 @@ pub struct Settings {
 	/// The user's own CurseForge API key; empty means the one built in.
 	#[serde(skip_serializing_if = "String::is_empty")]
 	pub curseforge_key: String,
+	/// LoversLab sign-in cookies as "name=value; name=value".
+	#[serde(skip_serializing_if = "String::is_empty")]
+	pub loverslab_cookies: String,
 	/// The person's Nexus Mods API key, from their account settings.
 	#[serde(skip_serializing_if = "String::is_empty")]
 	pub nexus_key: String,

@@ -42,10 +42,33 @@ pub enum Command {
 	CfSearch {
 		request: RequestId,
 		key: String,
-		query: String,
-		sort: crate::curseforge::Sort,
+		search: crate::curseforge::Search,
 		/// The first result, counted in mods.
 		index: u32,
+	},
+	/// A mod with its files, description and dependencies; answered with [`Event::CfModPage`].
+	CfModPage {
+		request: RequestId,
+		key: String,
+		mod_id: u64,
+	},
+	/// What changed in a file; answered with [`Event::CfChangelog`].
+	CfChangelog {
+		request: RequestId,
+		key: String,
+		mod_id: u64,
+		file_id: u64,
+	},
+	/// Every mod of an author; answered with [`Event::CfAuthor`].
+	CfAuthor {
+		request: RequestId,
+		key: String,
+		author: u64,
+	},
+	/// The website's sections and categories; answered with [`Event::CfCategories`].
+	CfCategories {
+		request: RequestId,
+		key: String,
 	},
 	/// Current details of these CurseForge mods; answered with [`Event::CfMods`].
 	CfMods {
@@ -69,6 +92,10 @@ pub enum Command {
 	/// Reads the Patreon sign-in cookie from the person's browser; answered with
 	/// [`Event::CookieFound`]. Only after they agreed to it.
 	ImportPatreonCookie {
+		request: RequestId,
+	},
+	/// The same for the LoversLab sign-in; the value is "name=value; name=value".
+	ImportLoversLabCookies {
 		request: RequestId,
 	},
 	/// Asks Nexus Mods whose key this is; answered with [`Event::NexusUser`].
@@ -164,6 +191,22 @@ pub enum Event {
 		result: Result<Arc<crate::curseforge::Page>, String>,
 	},
 	CfMods {
+		request: RequestId,
+		result: Result<Arc<Vec<crate::curseforge::Mod>>, String>,
+	},
+	CfModPage {
+		request: RequestId,
+		result: Result<Arc<crate::curseforge::ModPage>, String>,
+	},
+	CfCategories {
+		request: RequestId,
+		result: Result<Arc<Vec<crate::curseforge::Category>>, String>,
+	},
+	CfChangelog {
+		request: RequestId,
+		result: Result<String, String>,
+	},
+	CfAuthor {
 		request: RequestId,
 		result: Result<Arc<Vec<crate::curseforge::Mod>>, String>,
 	},

@@ -19,6 +19,7 @@ pub enum Error {
 
 pub type Result<T, E = Error> = std::result::Result<T, E>;
 
+#[derive(Clone)]
 pub struct Client {
 	http: reqwest::Client,
 	/// The person's Nexus Mods API key; empty when they gave none.
@@ -93,6 +94,39 @@ impl Client {
 			request = request.header(*name, *value);
 		}
 		self.send(request).await
+	}
+
+	/// The page at `url`, or `None` when the answer is a file; the file is not downloaded.
+	pub async fn page_or_file(
+		&self,
+		url: &str,
+		headers: &[(&str, &str)],
+	) -> Result<Option<String>> {
+		let mut request = self.http.get(url);
+		for (name, value) in headers {
+			request = request.header(*name, *value);
+		}
+		let response = request
+			.send()
+			.await
+			.map_err(|e| Error::Network(e.to_string()))?;
+		let status = response.status();
+		if !status.is_success() {
+			return Err(Error::Status(status.as_u16()));
+		}
+		let html = response
+			.headers()
+			.get(reqwest::header::CONTENT_TYPE)
+			.and_then(|v| v.to_str().ok())
+			.is_some_and(|v| v.trim_start().starts_with("text/html"));
+		if !html {
+			return Ok(None);
+		}
+		let text = response
+			.text()
+			.await
+			.map_err(|e| Error::Network(e.to_string()))?;
+		Ok(Some(text))
 	}
 
 	/// A POST of a JSON body with extra headers.

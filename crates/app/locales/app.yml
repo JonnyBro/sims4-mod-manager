@@ -50,6 +50,21 @@ set.patreon_import_text:
 set.patreon_import_ok:
   en: "Take the Cookie"
   ru: "Взять куку"
+set.ll_placeholder:
+  en: "ips4_member_id=...; ips4_login_key=..."
+  ru: "ips4_member_id=...; ips4_login_key=..."
+set.ll_hint:
+  en: "LoversLab gives files to signed-in members only. Sign in on loverslab.com with Remember me ticked, then take the sign-in from the browser, or paste the ips4_member_id and ips4_login_key cookies yourself as shown. They are stored only in the settings file on this computer and sent only to loverslab.com."
+  ru: "LoversLab отдаёт файлы только после входа. Войдите на loverslab.com с галочкой Remember me и возьмите вход из браузера или вставьте куки ips4_member_id и ips4_login_key сами в таком же виде, как в подсказке поля. Они хранятся только в файле настроек на этом компьютере и отправляются только на loverslab.com."
+set.ll_import_title:
+  en: "Take the LoversLab sign-in from the browser?"
+  ru: "Взять вход в LoversLab из браузера?"
+set.ll_import_text:
+  en: "The manager will look through the cookie databases of your browsers, Firefox and its forks first, and take the sign-in cookies of loverslab.com: ips4_member_id, ips4_login_key and ips4_device_key. Nothing else is kept or sent anywhere. Chrome, Brave and other Chromium browsers encrypt cookies, so for them the manager also reads the cookie password from KWallet or the keyring, which may ask for your permission. Anyone with these cookies can act as you on LoversLab, so keep the settings file private."
+  ru: "Менеджер просмотрит базы кук ваших браузеров, сначала Firefox и его форки, и возьмёт куки входа сайта loverslab.com: ips4_member_id, ips4_login_key и ips4_device_key. Больше ничего не сохраняется и никуда не отправляется. Chrome, Brave и другие браузеры на Chromium шифруют куки, поэтому для них менеджер ещё прочитает пароль кук из KWallet или хранилища паролей, и оно может спросить разрешение. С этими куками можно действовать на LoversLab от вашего имени, так что не передавайте файл настроек другим."
+set.ll_imported:
+  en: "LoversLab sign-in taken from %{browser} (profile %{profile})."
+  ru: "Вход в LoversLab взят из %{browser} (профиль %{profile})."
 set.patreon_imported:
   en: "Patreon sign-in taken from %{browser} (profile %{profile})."
   ru: "Вход в Patreon взят из %{browser} (профиль %{profile})."
@@ -348,8 +363,8 @@ mods.install_link:
   en: "From a Link..."
   ru: "По ссылке..."
 mods.link_title:
-  en: "Install from a link\nA mod page on synthira.ru or aqxaromods.com\nA mod page on Nexus Mods (with an API key in the settings)\nA Patreon post\nA GitHub repository: its latest release is taken\nA file on SimFileShare, ModsFire, Mega, Google Drive, MediaFire, Dropbox or Yandex Disk\nA direct link to the file"
-  ru: "Установка по ссылке\nСтраница мода на synthira.ru или aqxaromods.com\nСтраница мода на Nexus Mods (нужен ключ API в настройках)\nПост на Patreon\nРепозиторий на GitHub: берётся последний релиз\nФайл на SimFileShare, ModsFire, Mega, Google Drive, MediaFire, Dropbox или Яндекс Диске\nПрямая ссылка на файл"
+  en: "Install from a link\nA mod page on synthira.ru or aqxaromods.com\nA mod page on Nexus Mods (with an API key in the settings)\nA file page on LoversLab (with the sign-in in the settings)\nA Patreon post\nA GitHub repository: its latest release is taken\nA file on SimFileShare, ModsFire, Mega, Google Drive, MediaFire, Dropbox or Yandex Disk\nA direct link to the file"
+  ru: "Установка по ссылке\nСтраница мода на synthira.ru или aqxaromods.com\nСтраница мода на Nexus Mods (нужен ключ API в настройках)\nСтраница файла на LoversLab (нужен вход в настройках)\nПост на Patreon\nРепозиторий на GitHub: берётся последний релиз\nФайл на SimFileShare, ModsFire, Mega, Google Drive, MediaFire, Dropbox или Яндекс Диске\nПрямая ссылка на файл"
 mods.link_placeholder:
   en: "https://..."
   ru: "https://..."
@@ -716,6 +731,9 @@ cf.tab_search:
 cf.tab_installed:
   en: "Installed (%{n})"
   ru: "Установленные (%{n})"
+cf.sort_relevance:
+  en: "Best Match"
+  ru: "По совпадению"
 cf.sort_popular:
   en: "Popular"
   ru: "Популярные"
@@ -731,12 +749,93 @@ cf.sort_name:
 cf.nothing:
   en: "Nothing found."
   ru: "Ничего не найдено."
-cf.by:
-  en: "%{author}, %{downloads} downloads, updated %{date}"
-  ru: "%{author}, загрузок: %{downloads}, обновлён %{date}"
 cf.install:
   en: "Install"
   ru: "Установить"
+cf.stats:
+  en: "%{downloads} downloads, updated %{date}"
+  ru: "загрузок: %{downloads}, обновлён %{date}"
+cf.author_tip:
+  en: "All mods by this author"
+  ru: "Все моды этого автора"
+cf.all_categories:
+  en: "All categories"
+  ru: "Все категории"
+cf.whole_class:
+  en: "Whole section"
+  ru: "Весь раздел"
+cf.back:
+  en: "Back"
+  ru: "Назад"
+cf.loading:
+  en: "Opening %{name}..."
+  ru: "Открываю %{name}..."
+cf.dependencies:
+  en: "Needs"
+  ru: "Зависимости"
+cf.dep_required:
+  en: "required"
+  ru: "обязательно"
+cf.dep_optional:
+  en: "optional"
+  ru: "по желанию"
+cf.dep_incompatible:
+  en: "incompatible"
+  ru: "несовместим"
+cf.install_with_deps:
+  en: "Install with Required Mods (%{n})"
+  ru: "Установить с обязательными модами (%{n})"
+cf.files:
+  en: "Files"
+  ru: "Файлы"
+cf.main_file:
+  en: "main"
+  ru: "основной"
+cf.beta:
+  en: "beta"
+  ru: "бета"
+cf.alpha:
+  en: "alpha"
+  ru: "альфа"
+cf.description:
+  en: "Description"
+  ru: "Описание"
+cf.whats_new:
+  en: "What's new in %{version}"
+  ru: "Что нового в %{version}"
+cf.changelog_tip:
+  en: "Show what changed in this file"
+  ru: "Показать, что изменилось в этом файле"
+cf.no_changelog:
+  en: "The author wrote nothing about this file."
+  ru: "Автор ничего не написал об этом файле."
+cf.loading_changelog:
+  en: "Loading..."
+  ru: "Загрузка..."
+cf.author_tag:
+  en: "Author"
+  ru: "Автор"
+cf.author_mods:
+  en: "Mods: %{n}"
+  ru: "Модов: %{n}"
+cf.author_downloads:
+  en: "Downloads: %{n}"
+  ru: "Загрузок: %{n}"
+cf.author_updated:
+  en: "Last update %{date}"
+  ru: "Последнее обновление %{date}"
+cf.author_profile:
+  en: "Profile on CurseForge"
+  ru: "Профиль на CurseForge"
+cf.author_all:
+  en: "All (%{n})"
+  ru: "Все (%{n})"
+cf.viewer_close:
+  en: "Close (Esc)"
+  ru: "Закрыть (Esc)"
+cf.no_description:
+  en: "The author wrote no description."
+  ru: "Автор не написал описание."
 cf.reinstall:
   en: "Reinstall"
   ru: "Переустановить"
@@ -746,9 +845,6 @@ cf.open_site:
 cf.installed_tag:
   en: "installed"
   ru: "установлен"
-cf.more:
-  en: "Load More (%{shown} of %{total})"
-  ru: "Загрузить ещё (%{shown} из %{total})"
 cf.none_installed:
   en: "No mods were installed from CurseForge yet."
   ru: "С CurseForge пока ничего не установлено."
@@ -777,8 +873,8 @@ lib.summary:
   en: "Turned on: %{enabled} of %{count}"
   ru: "Включено: %{enabled} из %{count}"
 lib.order_hint:
-  en: "When two mods have a file at the same place in Mods, the one lower in the list wins. Ctrl and Shift click pick several mods; Ctrl+A picks the group, a second press picks all."
-  ru: "Если у двух модов есть файл по одному и тому же пути в Mods, побеждает тот, что ниже в списке. Ctrl и Shift с кликом выделяют несколько модов, Ctrl+A выделяет группу, повторное нажатие выделяет всё."
+  en: "When two mods have a file at the same place in Mods, the one lower in the list wins. Ctrl and Shift click pick several mods; Ctrl+A picks the group, a second press picks all. F2 renames."
+  ru: "Если у двух модов есть файл по одному и тому же пути в Mods, побеждает тот, что ниже в списке. Ctrl и Shift с кликом выделяют несколько модов, Ctrl+A выделяет группу, повторное нажатие выделяет всё. F2 переименовывает."
 lib.open_storage:
   en: "Open the Library Folder"
   ru: "Открыть папку библиотеки"
@@ -810,8 +906,8 @@ lib.rename_title:
   en: "Rename mod"
   ru: "Переименовать мод"
 lib.link_title:
-  en: "Where %{name} comes from\nA CurseForge page or mod id\nA mod page on synthira.ru or aqxaromods.com\nA mod page on Nexus Mods\nA Patreon post\nA GitHub repository\nA link to the file on a file host"
-  ru: "Откуда %{name}\nСтраница или id мода на CurseForge\nСтраница мода на synthira.ru или aqxaromods.com\nСтраница мода на Nexus Mods\nПост на Patreon\nРепозиторий на GitHub\nСсылка на файл на файлообменнике"
+  en: "Where %{name} comes from\nA CurseForge page or mod id\nA mod page on synthira.ru or aqxaromods.com\nA mod page on Nexus Mods\nA file page on LoversLab\nA Patreon post\nA GitHub repository\nA link to the file on a file host"
+  ru: "Откуда %{name}\nСтраница или id мода на CurseForge\nСтраница мода на synthira.ru или aqxaromods.com\nСтраница мода на Nexus Mods\nСтраница файла на LoversLab\nПост на Patreon\nРепозиторий на GitHub\nСсылка на файл на файлообменнике"
 lib.link:
   en: "Link"
   ru: "Привязать"

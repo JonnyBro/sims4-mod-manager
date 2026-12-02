@@ -2,12 +2,13 @@
 
 mod github;
 mod html;
+pub mod loverslab;
 mod mega;
 pub mod nexus;
 mod patreon;
 mod sites;
 
-pub use html::percent_decode;
+pub use html::{decode_entities, percent_decode};
 pub use sites::{Choice, MAIN, SEPARATE};
 
 use std::future::Future;
@@ -59,6 +60,8 @@ pub enum Host {
 	GitHub,
 	/// Mod pages, read through the API with the person's key.
 	Nexus,
+	/// Forum file pages; downloads need the person's sign-in.
+	LoversLab,
 	/// Any other address, tried as a plain download.
 	Direct,
 }
@@ -78,6 +81,7 @@ impl Host {
 			Self::Patreon => "Patreon",
 			Self::GitHub => "GitHub",
 			Self::Nexus => "Nexus Mods",
+			Self::LoversLab => "LoversLab",
 			Self::Direct => "",
 		}
 	}
@@ -105,6 +109,7 @@ pub fn host_of(text: &str) -> Option<Host> {
 		"patreon.com" => Host::Patreon,
 		"github.com" => Host::GitHub,
 		"nexusmods.com" => Host::Nexus,
+		"loverslab.com" => Host::LoversLab,
 		h if h.starts_with("disk.yandex.") || h.starts_with("disk.360.yandex.") => Host::YandexDisk,
 		_ => Host::Direct,
 	};
@@ -196,6 +201,7 @@ pub async fn plan(client: &Client, text: &str, pick: Option<&str>) -> Result<Pla
 		Host::Synthira | Host::AqxaroMods | Host::Patreon => true,
 		Host::GitHub => github::repo(&url).is_some(),
 		Host::Nexus => nexus::ids(&url).is_some(),
+		Host::LoversLab => loverslab::is_file_page(&url) && query(&url, "do").is_none(),
 		_ => false,
 	};
 	if !is_page {
@@ -210,6 +216,7 @@ pub async fn plan(client: &Client, text: &str, pick: Option<&str>) -> Result<Pla
 		Host::Patreon => patreon::read(client, &url).await?,
 		Host::GitHub => github::read(client, &url).await?,
 		Host::Nexus => nexus::read(client, &url).await?,
+		Host::LoversLab => loverslab::read(client, &url).await?,
 		_ => sites::read(client, &url, host).await?,
 	};
 	// A Nexus link naming a file takes that file; the page without it is what gets kept.
@@ -330,7 +337,8 @@ async fn resolve_file(client: &Client, url: &Url, host: Host) -> Result<Resolved
 			return Err(Error::Unsupported(url.to_string()));
 		}
 		// Repository pages went through `plan`; what is left is a file.
-		Host::GitHub | Host::Direct => {
+		// A download link of a file page; the sign-in cookies go along.
+		Host::LoversLab | Host::GitHub | Host::Direct => {
 			let url = github::raw_link(&url);
 			Resolved {
 				host,

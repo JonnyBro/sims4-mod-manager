@@ -218,6 +218,15 @@ link.patreon_locked:
 link.patreon_attachments:
   en: "Attachments"
   ru: "Вложения"
+link.loverslab_login:
+  en: "LoversLab gives files to signed-in members only; take the sign-in from the browser in the settings"
+  ru: "LoversLab отдаёт файлы только после входа, возьмите вход из браузера в настройках"
+link.loverslab_remember:
+  en: "the browser has no lasting LoversLab sign-in; sign in on loverslab.com with Remember me ticked and try again"
+  ru: "в браузере нет постоянного входа на LoversLab, войдите на loverslab.com с галочкой Remember me и попробуйте снова"
+link.loverslab_files:
+  en: "Files"
+  ru: "Файлы"
 link.nexus_no_key:
   en: "add your Nexus Mods API key in the settings first"
   ru: "сначала добавьте ключ API Nexus Mods в настройках"

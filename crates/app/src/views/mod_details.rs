@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::checkbox::Checkbox;
-use gpui_kit::component::scroll::ScrollableElement;
+use gpui_kit::component::scroll::{ScrollableElement, Scrollbar};
 use gpui_kit::component::{ActiveTheme, Disableable, Icon, Sizable, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
@@ -24,6 +24,7 @@ pub struct ModDetails {
 	open: HashSet<PathBuf>,
 	/// The mod the open folders belong to; another pick starts over.
 	shown: Option<String>,
+	files_scroll: UniformListScrollHandle,
 	_subscription: Subscription,
 }
 
@@ -128,6 +129,7 @@ impl ModDetails {
 			model,
 			open: HashSet::new(),
 			shown: None,
+			files_scroll: UniformListScrollHandle::new(),
 			_subscription: subscription,
 		}
 	}
@@ -354,6 +356,7 @@ impl ModDetails {
 					.collect::<Vec<_>>()
 			}),
 		)
+		.track_scroll(&self.files_scroll)
 		.size_full();
 		v_flex()
 			.size_full()
@@ -462,7 +465,17 @@ impl ModDetails {
 					.border_1()
 					.border_color(theme.border)
 					.px_2()
-					.child(file_rows),
+					.relative()
+					.child(file_rows)
+					.child(
+						div()
+							.absolute()
+							.top_0()
+							.right_0()
+							.bottom_0()
+							.w(Scrollbar::width())
+							.child(Scrollbar::vertical(&self.files_scroll)),
+					),
 			)
 			.into_any_element()
 	}

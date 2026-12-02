@@ -21,10 +21,23 @@ struct Candidate {
 	found: Found,
 	/// Seconds since the Unix epoch; the most recent wins.
 	last_used: i64,
+	profile: PathBuf,
+	/// Index in [`CHROMIUMS`]; `None` for Firefox and its forks.
+	chromium: Option<usize>,
 }
 
 /// Looks for the cookie `name` of `domain` (like "patreon.com") in every known browser.
 pub fn find(domain: &str, name: &str) -> Result<Found, String> {
+	find_many(domain, name, &[]).map(|(found, _)| found)
+}
+
+/// Like [`find`], plus the cookies `extra` from the same browser profile as `(name, value)`;
+/// a site may spread its sign-in over several cookies. Missing extras are left out.
+pub fn find_many(
+	domain: &str,
+	name: &str,
+	extra: &[&str],
+) -> Result<(Found, Vec<(String, String)>), String> {
 	let home = directories::BaseDirs::new()
 		.map(|d| d.home_dir().to_path_buf())
 		.ok_or_else(|| t!("err.no_platform_dirs").into_owned())?;
@@ -40,6 +53,8 @@ pub fn find(domain: &str, name: &str) -> Result<Found, String> {
 						value,
 					},
 					last_used,
+					profile,
+					chromium: None,
 				}),
 				Ok(None) => {}
 				Err(e) => errors.push(format!("{browser}: {e}")),
@@ -47,7 +62,7 @@ pub fn find(domain: &str, name: &str) -> Result<Found, String> {
 		}
 	}
 	if found.is_empty() {
-		for chromium in &CHROMIUMS {
+		for (ix, chromium) in CHROMIUMS.iter().enumerate() {
 			for root in chromium.roots(&home) {
 				for profile in chromium_profiles(&root) {
 					match chromium_cookie(chromium, &profile, domain, name) {
@@ -58,6 +73,8 @@ pub fn find(domain: &str, name: &str) -> Result<Found, String> {
 								value,
 							},
 							last_used,
+							profile,
+							chromium: Some(ix),
 						}),
 						Ok(None) => {}
 						Err(e) => errors.push(format!("{}: {e}", chromium.name)),
@@ -67,7 +84,21 @@ pub fn find(domain: &str, name: &str) -> Result<Found, String> {
 		}
 	}
 	match found.into_iter().max_by_key(|c| c.last_used) {
-		Some(candidate) => Ok(candidate.found),
+		Some(candidate) => {
+			let others = extra
+				.iter()
+				.filter_map(|other| {
+					let value = match candidate.chromium {
+						None => firefox_cookie(&candidate.profile, domain, other),
+						Some(ix) => {
+							chromium_cookie(&CHROMIUMS[ix], &candidate.profile, domain, other)
+						}
+					};
+					Some(((*other).to_owned(), value.ok()??.0))
+				})
+				.collect();
+			Ok((candidate.found, others))
+		}
 		None if errors.is_empty() => Err(t!("cookie.not_found", domain = domain).into_owned()),
 		None => Err(t!(
 			"cookie.not_found_errors",
