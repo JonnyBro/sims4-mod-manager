@@ -392,10 +392,31 @@ impl ModDetails {
 				},
 			))
 			.when_some(source, |this, (label, url)| {
-				this.child(line(
-					t!("details.source").into_owned(),
-					format!("{label}: {url}"),
-				))
+				let open = url.clone();
+				this.child(
+					h_flex()
+						.gap_2()
+						.text_sm()
+						.child(
+							div()
+								.w(px(130.))
+								.flex_shrink_0()
+								.text_color(theme.muted_foreground)
+								.child(t!("details.source").into_owned()),
+						)
+						.child(
+							div()
+								.id("details-source-link")
+								.flex_1()
+								.min_w_0()
+								.whitespace_normal()
+								.cursor_pointer()
+								.text_color(theme.link)
+								.hover(|this| this.underline())
+								.on_click(move |_, _, cx| cx.open_url(&open))
+								.child(format!("{label}")),
+						),
+				)
 			})
 			.when(!info.version.is_empty(), |this| {
 				this.child(line(

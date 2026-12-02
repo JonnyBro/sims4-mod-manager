@@ -218,6 +218,12 @@ link.patreon_locked:
 link.patreon_attachments:
   en: "Attachments"
   ru: "Вложения"
+link.github_files:
+  en: "Release files"
+  ru: "Файлы релиза"
+link.github_limit:
+  en: "GitHub limits requests without an account to 60 an hour; try again later"
+  ru: "GitHub пускает без аккаунта только 60 запросов в час, попробуйте позже"
 cookie.not_found:
   en: "No browser has a %{domain} sign-in. Sign in on the site in your browser and try again."
   ru: "Ни в одном браузере нет входа на %{domain}. Войдите на сайт в браузере и попробуйте снова."

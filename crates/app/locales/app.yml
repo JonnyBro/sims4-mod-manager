@@ -330,8 +330,8 @@ mods.install_link:
   en: "From a Link..."
   ru: "По ссылке..."
 mods.link_title:
-  en: "Install from a link: a mod page on synthira.ru or aqxaromods.com, a public Patreon post, or a file on SimFileShare, ModsFire, Mega, Google Drive, MediaFire, Dropbox, Yandex Disk or a direct link to the file"
-  ru: "Установка по ссылке: страница мода на synthira.ru или aqxaromods.com, открытый пост на Patreon либо файл на SimFileShare, ModsFire, Mega, Google Drive, MediaFire, Dropbox, Яндекс Диск или прямая ссылка на файл"
+  en: "Install from a link\nA mod page on synthira.ru or aqxaromods.com\nA Patreon post\nA GitHub repository: its latest release is taken\nA file on SimFileShare, ModsFire, Mega, Google Drive, MediaFire, Dropbox or Yandex Disk\nA direct link to the file"
+  ru: "Установка по ссылке\nСтраница мода на synthira.ru или aqxaromods.com\nПост на Patreon\nРепозиторий на GitHub: берётся последний релиз\nФайл на SimFileShare, ModsFire, Mega, Google Drive, MediaFire, Dropbox или Яндекс Диске\nПрямая ссылка на файл"
 mods.link_placeholder:
   en: "https://..."
   ru: "https://..."
@@ -759,8 +759,8 @@ lib.summary:
   en: "Turned on: %{enabled} of %{count}"
   ru: "Включено: %{enabled} из %{count}"
 lib.order_hint:
-  en: "When two mods have a file at the same place in Mods, the one lower in the list wins."
-  ru: "Если у двух модов есть файл по одному и тому же пути в Mods, побеждает тот, что ниже в списке."
+  en: "When two mods have a file at the same place in Mods, the one lower in the list wins. Ctrl and Shift click pick several mods; Ctrl+A picks the group, a second press picks all."
+  ru: "Если у двух модов есть файл по одному и тому же пути в Mods, побеждает тот, что ниже в списке. Ctrl и Shift с кликом выделяют несколько модов, Ctrl+A выделяет группу, повторное нажатие выделяет всё."
 lib.open_storage:
   en: "Open the Library Folder"
   ru: "Открыть папку библиотеки"
@@ -792,8 +792,8 @@ lib.rename_title:
   en: "Rename mod"
   ru: "Переименовать мод"
 lib.link_title:
-  en: "Where %{name} comes from: a CurseForge page or mod id, a mod page on synthira.ru or aqxaromods.com, a Patreon post, or a link to the file on a file host"
-  ru: "Откуда %{name}: страница или id мода на CurseForge, страница мода на synthira.ru или aqxaromods.com, пост на Patreon либо ссылка на файл на файлообменнике"
+  en: "Where %{name} comes from\nA CurseForge page or mod id\nA mod page on synthira.ru or aqxaromods.com\nA Patreon post\nA GitHub repository\nA link to the file on a file host"
+  ru: "Откуда %{name}\nСтраница или id мода на CurseForge\nСтраница мода на synthira.ru или aqxaromods.com\nПост на Patreon\nРепозиторий на GitHub\nСсылка на файл на файлообменнике"
 lib.link:
   en: "Link"
   ru: "Привязать"
@@ -845,6 +845,12 @@ lib.sort_text:
 lib.sort_ok:
   en: "Sort"
   ru: "Отсортировать"
+lib.lock_tip:
+  en: "Lock the separator: its mods move with it when it is dragged"
+  ru: "Закрепить: моды группы будут переезжать вместе с разделителем"
+lib.unlock_tip:
+  en: "Unlock the separator: it moves alone, and the mods below it become its group"
+  ru: "Открепить: разделитель будет двигаться один, а его группой станут моды под ним"
 lib.move_to_group:
   en: "Move to Group"
   ru: "Переместить в группу"
@@ -1007,3 +1013,51 @@ lib.link_chosen:
 lib.close:
   en: "Close"
   ru: "Закрыть"
+lib.picked:
+  en: "Picked: %{n}"
+  ru: "Выбрано: %{n}"
+lib.n_mods:
+  en: "%{n} mods"
+  ru: "Модов: %{n}"
+lib.bulk_enable:
+  en: "Enable"
+  ru: "Включить"
+lib.bulk_disable:
+  en: "Disable"
+  ru: "Выключить"
+lib.bulk_remove:
+  en: "Delete picked mods"
+  ru: "Удалить выбранные моды"
+lib.bulk_clear:
+  en: "Clear the selection (Esc)"
+  ru: "Снять выделение (Esc)"
+lib.remove_many_title:
+  en: "Delete %{n} mods?"
+  ru: "Удалить моды (%{n})?"
+lib.remove_many_text:
+  en: "Their folders go to the trash and their files leave Mods."
+  ru: "Их папки уйдут в корзину, а файлы исчезнут из Mods."
+lib.quick_tip:
+  en: "Show only some mods"
+  ru: "Показать только часть модов"
+lib.quick_all:
+  en: "All mods"
+  ru: "Все моды"
+lib.quick_enabled:
+  en: "Enabled"
+  ru: "Включённые"
+lib.quick_disabled:
+  en: "Disabled"
+  ru: "Выключенные"
+lib.quick_overlaps:
+  en: "With overlapping files"
+  ru: "С пересечениями файлов"
+lib.quick_problems:
+  en: "With problems"
+  ru: "С проблемами"
+lib.quick_updates:
+  en: "With updates"
+  ru: "С обновлениями"
+lib.quick_no_source:
+  en: "Without a source"
+  ru: "Без источника"

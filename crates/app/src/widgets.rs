@@ -198,9 +198,35 @@ pub fn ask_text(
 				input.focus_handle(cx).focus(window, cx);
 			}
 			let (field, submit) = (input.clone(), on_ok.clone());
+			// Lines after the first are shown as a list under the title.
+			let mut lines = title.lines();
+			let heading = lines.next().unwrap_or_default().to_owned();
+			let theme = cx.theme().clone();
+			let items = lines.filter(|l| !l.trim().is_empty()).map(|line| {
+				h_flex()
+					.gap_2()
+					.items_start()
+					.child(
+						div()
+							.mt(px(7.))
+							.size(px(4.))
+							.flex_shrink_0()
+							.rounded_full()
+							.bg(theme.muted_foreground),
+					)
+					.child(
+						div()
+							.flex_1()
+							.min_w_0()
+							.whitespace_normal()
+							.text_sm()
+							.child(line.trim().to_owned()),
+					)
+			});
 			dialog
-				.title(title.clone())
+				.title(heading)
 				.w(px(440.))
+				.child(v_flex().gap_1().mb_2().children(items))
 				.child(Input::new(&input))
 				.footer(
 					DialogFooter::new()

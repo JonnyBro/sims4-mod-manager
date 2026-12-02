@@ -1,5 +1,6 @@
 //! Mods shared through file hosts: a link becomes a list of files to download.
 
+mod github;
 mod html;
 mod mega;
 mod patreon;
@@ -53,6 +54,8 @@ pub enum Host {
 	AqxaroMods,
 	/// Posts whose attachments and text lead to files.
 	Patreon,
+	/// A repository's latest release, or a file in it.
+	GitHub,
 	/// Any other address, tried as a plain download.
 	Direct,
 }
@@ -70,6 +73,7 @@ impl Host {
 			Self::Synthira => "Synthira",
 			Self::AqxaroMods => "AqxaroMods",
 			Self::Patreon => "Patreon",
+			Self::GitHub => "GitHub",
 			Self::Direct => "",
 		}
 	}
@@ -92,6 +96,7 @@ pub fn host_of(text: &str) -> Option<Host> {
 		"synthira.ru" => Host::Synthira,
 		"aqxaromods.com" => Host::AqxaroMods,
 		"patreon.com" => Host::Patreon,
+		"github.com" => Host::GitHub,
 		h if h.starts_with("disk.yandex.") || h.starts_with("disk.360.yandex.") => Host::YandexDisk,
 		_ => Host::Direct,
 	};
@@ -166,7 +171,12 @@ pub struct Target {
 pub async fn plan(client: &Client, text: &str, pick: Option<&str>) -> Result<Plan> {
 	let url = parse(text)?;
 	let host = host_of(text).unwrap_or(Host::Direct);
-	if !matches!(host, Host::Synthira | Host::AqxaroMods | Host::Patreon) {
+	let is_page = match host {
+		Host::Synthira | Host::AqxaroMods | Host::Patreon => true,
+		Host::GitHub => github::repo(&url).is_some(),
+		_ => false,
+	};
+	if !is_page {
 		return Ok(Plan::Go(Target {
 			link: url.to_string(),
 			page: None,
@@ -175,6 +185,7 @@ pub async fn plan(client: &Client, text: &str, pick: Option<&str>) -> Result<Pla
 	}
 	let page = match host {
 		Host::Patreon => patreon::read(client, &url).await?,
+		Host::GitHub => github::read(client, &url).await?,
 		_ => sites::read(client, &url, host).await?,
 	};
 	// A pick may ask for its file as a mod of its own.
@@ -203,8 +214,9 @@ pub async fn plan(client: &Client, text: &str, pick: Option<&str>) -> Result<Pla
 	} else {
 		page.title
 	};
-	// The page's version is about its download button, not the other files.
-	let version = if choice.main && !separate {
+	// The page's version is about its download button, not the other files. A release's
+	// tag is about every file in it.
+	let version = if (choice.main || host == Host::GitHub) && !separate {
 		page.version
 	} else {
 		String::new()
@@ -266,12 +278,16 @@ async fn resolve_file(client: &Client, url: &Url, host: Host) -> Result<Resolved
 		Host::Synthira | Host::AqxaroMods | Host::Patreon => {
 			return Err(Error::Unsupported(url.to_string()));
 		}
-		Host::Direct => Resolved {
-			host,
-			title: last_segment(&url).unwrap_or_default(),
-			files: vec![plain(url.to_string(), "")],
-			version: String::new(),
-		},
+		// Repository pages went through `plan`; what is left is a file.
+		Host::GitHub | Host::Direct => {
+			let url = github::raw_link(&url);
+			Resolved {
+				host,
+				title: last_segment(&url).unwrap_or_default(),
+				files: vec![plain(url.to_string(), "")],
+				version: String::new(),
+			}
+		}
 	};
 	resolved.host = host;
 	if resolved.files.is_empty() {

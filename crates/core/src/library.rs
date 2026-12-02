@@ -68,6 +68,9 @@ pub struct LibMod {
 	/// The list shows the group folded.
 	#[serde(default, skip_serializing_if = "std::ops::Not::not")]
 	pub collapsed: bool,
+	/// The group's mods move with the separator when it is dragged.
+	#[serde(default, skip_serializing_if = "std::ops::Not::not")]
+	pub locked: bool,
 }
 
 /// Separator ids start with this; mod folder names never do.
@@ -391,6 +394,29 @@ impl Library {
 		Ok(())
 	}
 
+	/// The rows the block passes over keep their order; `slot` past the end puts it last.
+	pub fn move_many_to(&mut self, ids: &[String], slot: usize) -> Result<(), Error> {
+		if let Some(id) = ids.iter().find(|id| self.get(id).is_none()) {
+			return Err(Error::MissingMod(id.clone()));
+		}
+		// What the block lands before, found again once the block is out.
+		let anchor = self
+			.mods
+			.iter()
+			.skip(slot)
+			.find(|m| !ids.contains(&m.id))
+			.map(|m| m.id.clone());
+		let (block, rest): (Vec<LibMod>, Vec<LibMod>) = std::mem::take(&mut self.mods)
+			.into_iter()
+			.partition(|m| ids.contains(&m.id));
+		self.mods = rest;
+		let at = anchor
+			.and_then(|a| self.mods.iter().position(|m| m.id == a))
+			.unwrap_or(self.mods.len());
+		self.mods.splice(at..at, block);
+		Ok(())
+	}
+
 	pub fn set_source(
 		&mut self,
 		id: &str,
@@ -419,6 +445,7 @@ impl Library {
 			added: now(),
 			separator: true,
 			collapsed: false,
+			locked: false,
 		};
 		let index = index.unwrap_or(self.mods.len()).min(self.mods.len());
 		self.mods.insert(index, entry);
@@ -524,6 +551,11 @@ impl Library {
 		}
 	}
 
+	pub fn set_locked(&mut self, id: &str, locked: bool) -> Result<(), Error> {
+		self.get_mut(id)?.locked = locked;
+		Ok(())
+	}
+
 	pub fn set_collapsed(&mut self, id: &str, collapsed: bool) -> Result<(), Error> {
 		self.get_mut(id)?.collapsed = collapsed;
 		Ok(())
@@ -616,6 +648,7 @@ impl Library {
 			added: now(),
 			separator: false,
 			collapsed: false,
+			locked: false,
 		});
 		Ok(id)
 	}
@@ -759,6 +792,7 @@ impl Library {
 					added: now(),
 					separator: false,
 					collapsed: false,
+					locked: false,
 				});
 				id
 			}
@@ -1104,6 +1138,22 @@ mod tests {
 	}
 
 	#[test]
+	fn moves_many_as_a_block() {
+		let (_temp, mods, root) = setup();
+		let (mut library, _) = import(&root, &mods, None, &[]).unwrap();
+		let order = |l: &Library| l.mods.iter().map(|m| m.name.clone()).collect::<Vec<_>>();
+		assert_eq!(order(&library), ["Hair", "Libs", "loose"]);
+		let ids = |names: &[&str]| names.iter().map(|n| (*n).to_owned()).collect::<Vec<_>>();
+		library.move_many_to(&ids(&["Hair", "Libs"]), 3).unwrap();
+		assert_eq!(order(&library), ["loose", "Hair", "Libs"]);
+		library.move_many_to(&ids(&["loose", "Libs"]), 2).unwrap();
+		assert_eq!(order(&library), ["Hair", "loose", "Libs"]);
+		library.move_many_to(&ids(&["Libs", "loose"]), 0).unwrap();
+		assert_eq!(order(&library), ["loose", "Libs", "Hair"]);
+		assert!(library.move_many_to(&ids(&["nope"]), 0).is_err());
+	}
+
+	#[test]
 	fn imports_deploys_and_undoes() {
 		let (_temp, mods, root) = setup();
 		let (mut library, report) = import(&root, &mods, None, &[]).unwrap();
@@ -1155,6 +1205,7 @@ mod tests {
 			added: 0,
 			separator: false,
 			collapsed: false,
+			locked: false,
 		});
 		library.deploy(&mods);
 		assert_eq!(
@@ -1182,6 +1233,7 @@ mod tests {
 			added: 0,
 			separator: false,
 			collapsed: false,
+			locked: false,
 		});
 		let report = library.deploy(&mods);
 		assert_eq!(report.blocked, [PathBuf::from("Mine/m.package")]);
@@ -1250,6 +1302,7 @@ pub struct ModInfo {
 	pub file_list: Vec<FileInfo>,
 	pub separator: bool,
 	pub collapsed: bool,
+	pub locked: bool,
 }
 
 impl ModInfo {
@@ -1309,6 +1362,10 @@ pub enum Action {
 	SortGroup {
 		id: Option<String>,
 	},
+	SetLocked {
+		id: String,
+		locked: bool,
+	},
 	/// A separator with its group, to land before what is at `slot` now.
 	MoveGroupTo {
 		id: String,
@@ -1343,6 +1400,13 @@ pub enum Action {
 	},
 	/// Many at once, so Mods is laid out once.
 	SetSources(Vec<(String, Source, String)>),
+	/// Several actions with one save and one layout of Mods.
+	Many(Vec<Action>),
+	/// Mods in their current order as one block, to land before what is at `slot` now.
+	MoveManyTo {
+		ids: Vec<String>,
+		slot: usize,
+	},
 	Profile(crate::profiles::Action),
 }
 
@@ -1421,6 +1485,36 @@ fn apply(
 			outcome.errors = errors;
 			return Library::open(&library.root).ok();
 		}
+		action => change(&mut library, mods_dir, action),
+	};
+	if let Err(e) = result {
+		outcome.errors.push(e.to_string());
+	}
+	if let Err(e) = library.save() {
+		outcome.errors.push(e.to_string());
+	}
+	let report = library.deploy(mods_dir);
+	outcome.changed = true;
+	outcome.errors.extend(report.errors);
+	outcome.blocked = report.blocked;
+	Some(library)
+}
+
+fn change(library: &mut Library, mods_dir: &Path, action: Action) -> Result<(), Error> {
+	match action {
+		Action::Load | Action::Undo => Ok(()),
+		Action::Many(list) => {
+			let mut first = Ok(());
+			for action in list {
+				if let Err(e) = change(library, mods_dir, action)
+					&& first.is_ok()
+				{
+					first = Err(e);
+				}
+			}
+			first
+		}
+		Action::MoveManyTo { ids, slot } => library.move_many_to(&ids, slot),
 		Action::Import | Action::Deploy => Ok(()),
 		Action::SetEnabled { id, enabled } => library.set_enabled(&id, enabled),
 		Action::SetFilesEnabled { paths, enabled } => {
@@ -1448,6 +1542,7 @@ fn apply(
 		Action::MoveToGroup { id, group } => library.move_to_group(&id, group.as_deref()),
 		Action::SetCollapsed { id, collapsed } => library.set_collapsed(&id, collapsed),
 		Action::MoveGroupTo { id, slot } => library.move_group_to(&id, slot),
+		Action::SetLocked { id, locked } => library.set_locked(&id, locked),
 		Action::SortGroup { id: Some(id) } => library.sort_group(Some(&id)),
 		Action::SortGroup { id: None } => {
 			library.sort_all_groups();
@@ -1472,18 +1567,7 @@ fn apply(
 			crate::profiles::Action::Rename { from, to } => library.rename_profile(&from, &to),
 			crate::profiles::Action::Delete(name) => library.delete_profile(&name),
 		},
-	};
-	if let Err(e) = result {
-		outcome.errors.push(e.to_string());
 	}
-	if let Err(e) = library.save() {
-		outcome.errors.push(e.to_string());
-	}
-	let report = library.deploy(mods_dir);
-	outcome.changed = true;
-	outcome.errors.extend(report.errors);
-	outcome.blocked = report.blocked;
-	Some(library)
 }
 
 impl Library {
@@ -1543,6 +1627,7 @@ impl Library {
 					file_list,
 					separator: m.separator,
 					collapsed: m.collapsed,
+					locked: m.locked,
 				}
 			})
 			.collect();

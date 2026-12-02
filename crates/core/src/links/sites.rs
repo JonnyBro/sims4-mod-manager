@@ -58,6 +58,10 @@ pub(super) async fn read(client: &Client, url: &Url, host: Host) -> Result<Page>
 fn is_file_link(link: &str) -> bool {
 	match host_of(link) {
 		None | Some(Host::Direct | Host::Synthira | Host::AqxaroMods | Host::Patreon) => false,
+		// A repository on a mod page is usually something the mod needs, not its file.
+		Some(Host::GitHub) => Url::parse(link)
+			.ok()
+			.is_some_and(|url| super::github::repo(&url).is_none()),
 		Some(Host::ModsFire) => Url::parse(link)
 			.ok()
 			.and_then(|url| super::modsfire_id(&url))

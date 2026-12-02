@@ -34,7 +34,57 @@ pub struct LibraryPanel {
 	checking: Option<RequestId>,
 	/// What the last update check found, by library mod id.
 	found: HashMap<String, Found>,
+	/// Mods picked with Ctrl and Shift for actions on several at once.
+	picked: HashSet<String>,
+	/// Where a Shift click starts its range.
+	anchor: Option<String>,
+	/// The last row clicked or reached with the arrows.
+	cursor: Option<String>,
+	/// Picked mods in library order, when there are two or more.
+	block: Rc<Vec<String>>,
+	/// Mod rows on screen in order, for Shift ranges and the arrow keys.
+	visible: Vec<String>,
+	quick: Quick,
+	focus: FocusHandle,
 	_subscriptions: Vec<Subscription>,
+}
+
+/// Quick filters over the list, beside the search.
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+enum Quick {
+	#[default]
+	All,
+	Enabled,
+	Disabled,
+	Overlaps,
+	Problems,
+	Updates,
+	NoSource,
+}
+
+impl Quick {
+	const LIST: [Quick; 7] = [
+		Quick::All,
+		Quick::Enabled,
+		Quick::Disabled,
+		Quick::Overlaps,
+		Quick::Problems,
+		Quick::Updates,
+		Quick::NoSource,
+	];
+
+	fn label(self) -> String {
+		match self {
+			Quick::All => t!("lib.quick_all"),
+			Quick::Enabled => t!("lib.quick_enabled"),
+			Quick::Disabled => t!("lib.quick_disabled"),
+			Quick::Overlaps => t!("lib.quick_overlaps"),
+			Quick::Problems => t!("lib.quick_problems"),
+			Quick::Updates => t!("lib.quick_updates"),
+			Quick::NoSource => t!("lib.quick_no_source"),
+		}
+		.into_owned()
+	}
 }
 
 /// What a row carries while it is dragged.
@@ -45,6 +95,10 @@ struct Dragged {
 	/// Its place in the order when the drag started.
 	from: usize,
 	separator: bool,
+	/// A separator that takes its group's mods along.
+	locked: bool,
+	/// Picked mods dragged together; empty for one row.
+	ids: Vec<String>,
 }
 
 /// The label under the pointer while dragging.
@@ -73,7 +127,12 @@ fn drag_preview(
 	_: &mut Window,
 	cx: &mut App,
 ) -> Entity<DragPreview> {
-	cx.new(|_| DragPreview(dragged.name.clone()))
+	let name = if dragged.ids.is_empty() {
+		dragged.name.clone()
+	} else {
+		t!("lib.n_mods", n = dragged.ids.len()).into_owned()
+	};
+	cx.new(|_| DragPreview(name))
 }
 
 /// A line above the row the dragged mod would land before.
@@ -148,6 +207,13 @@ impl LibraryPanel {
 			chosen: HashSet::new(),
 			checking: None,
 			found: HashMap::new(),
+			picked: HashSet::new(),
+			anchor: None,
+			cursor: None,
+			block: Rc::new(Vec::new()),
+			visible: Vec::new(),
+			quick: Quick::default(),
+			focus: cx.focus_handle(),
 			_subscriptions: subscriptions,
 		}
 	}
@@ -626,6 +692,9 @@ impl LibraryPanel {
 		cx: &mut Context<Self>,
 	) -> AnyElement {
 		let selected = self.model.read(cx).selected_mod.as_deref() == Some(info.id.as_str());
+		let picked = self.picked.contains(&info.id);
+		// A right click or drag on a picked row acts on every picked mod.
+		let multi = picked && self.block.len() > 1;
 		let select_id = info.id.clone();
 		let theme = cx.theme().clone();
 		let muted = theme.muted_foreground;
@@ -646,7 +715,14 @@ impl LibraryPanel {
 			name: info.name.clone(),
 			from: ix,
 			separator: false,
+			locked: false,
+			ids: if multi {
+				self.block.to_vec()
+			} else {
+				Vec::new()
+			},
 		};
+		let (bulk_view, bulk_groups) = (view.clone(), groups.clone());
 		h_flex()
 			.id(("lib-row", ix))
 			.on_drag(dragged, drag_preview)
@@ -655,11 +731,12 @@ impl LibraryPanel {
 				this.drop_on(dragged, ix, false, cx);
 			}))
 			.cursor_pointer()
-			.when(selected, |this| this.bg(theme.primary.opacity(0.1)))
-			.on_click(cx.listener(move |this, _, _, cx| {
-				let id = select_id.clone();
-				this.model
-					.update(cx, |m, cx| m.select_mod(Some(id), true, cx));
+			.when(selected || picked, |this| {
+				this.bg(theme.primary.opacity(0.1))
+			})
+			.when(multi, |this| this.bg(theme.primary.opacity(0.18)))
+			.on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+				this.click(&select_id, event.modifiers(), window, cx);
 			}))
 			.gap_2()
 			.pl_2()
@@ -803,6 +880,9 @@ impl LibraryPanel {
 			.context_menu({
 				let groups = groups.clone();
 				move |menu, window, cx| {
+					if multi {
+						return bulk_menu(menu, &bulk_view, &bulk_groups, window, cx);
+					}
 					let target = MenuTarget {
 						view: &view,
 						info: &menu_info,
@@ -822,11 +902,12 @@ impl LibraryPanel {
 		ix: usize,
 		count: usize,
 		info: &ModInfo,
-		(on, members): (usize, usize),
+		(on, members, first): (usize, usize, usize),
 		cx: &mut Context<Self>,
 	) -> AnyElement {
 		let theme = cx.theme().clone();
 		let view = cx.entity().downgrade();
+		let (lock_id, locked) = (info.id.clone(), info.locked);
 		let (fold_id, up_id, down_id) = (info.id.clone(), info.id.clone(), info.id.clone());
 		let collapsed = info.collapsed;
 		let rule = || div().flex_1().h(px(1.)).bg(theme.border);
@@ -836,6 +917,8 @@ impl LibraryPanel {
 			name: info.name.clone(),
 			from: ix,
 			separator: true,
+			locked: info.locked,
+			ids: Vec::new(),
 		};
 		h_flex()
 			.id(("lib-separator", ix))
@@ -851,43 +934,87 @@ impl LibraryPanel {
 			.bg(theme.muted.opacity(0.5))
 			.border_b_1()
 			.border_color(theme.border)
-			.cursor_pointer()
-			.on_click(cx.listener(move |this, _, _, cx| {
-				let id = fold_id.clone();
-				this.act(
-					Action::SetCollapsed {
-						id,
-						collapsed: !collapsed,
-					},
-					cx,
-				);
-			}))
+			// Only the heading folds; the buttons beside it must not.
 			.child(
-				Icon::new(if collapsed {
-					IconName::ChevronRight
-				} else {
-					IconName::ChevronDown
-				})
-				.small()
-				.text_color(theme.primary),
+				h_flex()
+					.id(("lib-sep-fold", ix))
+					.flex_1()
+					.min_w_0()
+					.gap_2()
+					.cursor_pointer()
+					.on_click(cx.listener(move |this, _, _, cx| {
+						let id = fold_id.clone();
+						this.act(
+							Action::SetCollapsed {
+								id,
+								collapsed: !collapsed,
+							},
+							cx,
+						);
+					}))
+					.child(
+						Icon::new(if collapsed {
+							IconName::ChevronRight
+						} else {
+							IconName::ChevronDown
+						})
+						.small()
+						.text_color(theme.primary),
+					)
+					.child(rule())
+					.child(
+						div()
+							.flex_shrink_0()
+							.max_w(px(360.))
+							.truncate()
+							.font_weight(FontWeight::SEMIBOLD)
+							.child(info.name.clone()),
+					)
+					.child(
+						div()
+							.flex_shrink_0()
+							.text_sm()
+							.text_color(theme.muted_foreground)
+							.child(format!("({on}/{members})")),
+					)
+					.child(rule()),
 			)
-			.child(rule())
+			// The mods' numbers, so a folded group still shows where it sits.
+			.when(members > 0, |this| {
+				this.child(
+					div()
+						.flex_shrink_0()
+						.text_sm()
+						.text_color(theme.muted_foreground)
+						.child(format!("{first} - {}", first + members - 1)),
+				)
+			})
 			.child(
-				div()
-					.flex_shrink_0()
-					.max_w(px(360.))
-					.truncate()
-					.font_weight(FontWeight::SEMIBOLD)
-					.child(info.name.clone()),
+				Button::new(("lib-sep-lock", ix))
+					.icon(Icon::new(if locked {
+						IconName::Lock
+					} else {
+						IconName::LockOpen
+					}))
+					.xsmall()
+					.ghost()
+					.when(locked, |this| this.text_color(theme.warning))
+					.tooltip(if locked {
+						t!("lib.unlock_tip")
+					} else {
+						t!("lib.lock_tip")
+					})
+					.on_click(cx.listener(move |this, _, _, cx| {
+						let id = lock_id.clone();
+						this.act(
+							Action::SetLocked {
+								id,
+								locked: !locked,
+							},
+							cx,
+						);
+					})),
 			)
-			.child(
-				div()
-					.flex_shrink_0()
-					.text_sm()
-					.text_color(theme.muted_foreground)
-					.child(format!("({on}/{members})")),
-			)
-			.child(rule())
 			.child(
 				Button::new(("lib-sep-up", ix))
 					.icon(Icon::new(IconName::ArrowUp))
@@ -942,31 +1069,42 @@ impl LibraryPanel {
 			return;
 		};
 		let mods = &library.mods;
-		let action = if dragged.separator {
-			// A group lands only between groups, so it never splits another one: dragged
-			// up it goes before the group it is dropped on, dragged down after it.
-			let slot = if target >= mods.len() {
-				mods.len()
-			} else if target > dragged.from {
+		let action = if !dragged.ids.is_empty() {
+			if !onto_separator
+				&& mods
+					.get(target)
+					.is_some_and(|m| dragged.ids.contains(&m.id))
+			{
+				return;
+			}
+			let slot = if onto_separator { target + 1 } else { target };
+			Action::MoveManyTo {
+				ids: dragged.ids.clone(),
+				slot,
+			}
+		} else if dragged.separator && dragged.locked {
+			// A locked group lands before the row it is dropped on. Dragged down onto a
+			// heading it goes after that whole group: just above the heading is where it is.
+			let slot = if onto_separator && target > dragged.from && target < mods.len() {
 				mods[target + 1..]
 					.iter()
 					.position(|m| m.separator)
 					.map_or(mods.len(), |p| target + 1 + p)
-			} else if onto_separator {
-				target
 			} else {
-				match mods[..=target].iter().rposition(|m| m.separator) {
-					Some(start) => start,
-					None => mods.iter().position(|m| m.separator).unwrap_or(mods.len()),
-				}
+				target.min(mods.len())
 			};
 			Action::MoveGroupTo {
 				id: dragged.id.clone(),
 				slot,
 			}
 		} else {
-			// Dropped on a separator, the mod becomes the first of its group.
-			let slot = if onto_separator { target + 1 } else { target };
+			// A mod dropped on a heading becomes the first of its group; a heading on its
+			// own just goes above the row, and the mods below it become its group.
+			let slot = if onto_separator && !dragged.separator {
+				target + 1
+			} else {
+				target
+			};
 			let index = if dragged.from < slot { slot - 1 } else { slot };
 			if index == dragged.from {
 				return;
@@ -977,6 +1115,274 @@ impl LibraryPanel {
 			}
 		};
 		self.act(action, cx);
+	}
+
+	/// A plain click picks one mod, Ctrl adds or drops one, Shift takes the range from the
+	/// last click.
+	fn click(
+		&mut self,
+		id: &str,
+		modifiers: Modifiers,
+		window: &mut Window,
+		cx: &mut Context<Self>,
+	) {
+		window.focus(&self.focus, cx);
+		let add = modifiers.control || modifiers.platform;
+		let at = |x: &str| self.visible.iter().position(|v| v == x);
+		let range = self
+			.anchor
+			.as_deref()
+			.filter(|_| modifiers.shift)
+			.and_then(|anchor| Some((at(anchor)?, at(id)?)));
+		if let Some((a, b)) = range {
+			let range: Vec<String> = self.visible[a.min(b)..=a.max(b)].to_vec();
+			if !add {
+				self.picked.clear();
+			}
+			self.picked.extend(range);
+		} else if add {
+			if !self.picked.remove(id) {
+				self.picked.insert(id.to_owned());
+			}
+			self.anchor = Some(id.to_owned());
+		} else {
+			self.picked = HashSet::from([id.to_owned()]);
+			self.anchor = Some(id.to_owned());
+		}
+		self.cursor = Some(id.to_owned());
+		let id = id.to_owned();
+		self.model
+			.update(cx, |m, cx| m.select_mod(Some(id), true, cx));
+		cx.notify();
+	}
+
+	fn picked_ids(&self, cx: &App) -> Vec<String> {
+		self.model
+			.read(cx)
+			.library
+			.as_ref()
+			.map_or_else(Vec::new, |l| {
+				l.mods
+					.iter()
+					.filter(|m| !m.separator && self.picked.contains(&m.id))
+					.map(|m| m.id.clone())
+					.collect()
+			})
+	}
+
+	/// `None` switches them all on unless they all are on already.
+	fn set_picked_enabled(&mut self, enabled: Option<bool>, cx: &mut Context<Self>) {
+		let Some(library) = self.model.read(cx).library.clone() else {
+			return;
+		};
+		let picked: Vec<&ModInfo> = library
+			.mods
+			.iter()
+			.filter(|m| !m.separator && self.picked.contains(&m.id))
+			.collect();
+		let enabled = enabled.unwrap_or_else(|| !picked.iter().all(|m| m.enabled));
+		let list = picked
+			.iter()
+			.map(|m| Action::SetEnabled {
+				id: m.id.clone(),
+				enabled,
+			})
+			.collect();
+		self.act(Action::Many(list), cx);
+	}
+
+	fn picked_to_group(&mut self, group: Option<String>, cx: &mut Context<Self>) {
+		let mut ids = self.picked_ids(cx);
+		// Each one goes to the top for no group, so the last has to go first to keep the order.
+		if group.is_none() {
+			ids.reverse();
+		}
+		let list = ids
+			.into_iter()
+			.map(|id| Action::MoveToGroup {
+				id,
+				group: group.clone(),
+			})
+			.collect();
+		self.act(Action::Many(list), cx);
+	}
+
+	fn confirm_remove_picked(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+		let ids = self.picked_ids(cx);
+		if let [id] = ids.as_slice() {
+			let info = self
+				.model
+				.read(cx)
+				.library
+				.as_ref()
+				.and_then(|l| l.mods.iter().find(|m| m.id == *id).cloned());
+			if let Some(info) = info {
+				self.confirm_remove(&info, window, cx);
+			}
+			return;
+		}
+		if ids.is_empty() {
+			return;
+		}
+		let model = self.model.clone();
+		widgets::confirm(
+			t!("lib.remove_many_title", n = ids.len()).into_owned(),
+			t!("lib.remove_many_text", n = ids.len()).into_owned(),
+			t!("lib.remove").into_owned(),
+			true,
+			move |cx| {
+				let list = ids
+					.iter()
+					.map(|id| Action::Remove { id: id.clone() })
+					.collect();
+				model.update(cx, |m, _| m.library_action(Action::Many(list)));
+			},
+			window,
+			cx,
+		);
+	}
+
+	/// The first press takes the group of the current row, the next one the whole list.
+	fn pick_all(&mut self, cx: &mut Context<Self>) {
+		let group = self.cursor.as_deref().map(|id| self.group_of(id, cx));
+		self.picked = match group {
+			Some(group) if !group.iter().all(|id| self.picked.contains(id)) => {
+				group.into_iter().collect()
+			}
+			_ => self.visible.iter().cloned().collect(),
+		};
+		cx.notify();
+	}
+
+	/// The shown mods between the separators around `id`.
+	fn group_of(&self, id: &str, cx: &App) -> Vec<String> {
+		let Some(library) = self.model.read(cx).library.as_ref() else {
+			return Vec::new();
+		};
+		let Some(at) = library.mods.iter().position(|m| m.id == id) else {
+			return Vec::new();
+		};
+		let start = library.mods[..at]
+			.iter()
+			.rposition(|m| m.separator)
+			.map_or(0, |p| p + 1);
+		library.mods[start..]
+			.iter()
+			.take_while(|m| !m.separator)
+			.filter(|m| self.visible.contains(&m.id))
+			.map(|m| m.id.clone())
+			.collect()
+	}
+
+	fn clear_picked(&mut self, cx: &mut Context<Self>) {
+		self.picked.clear();
+		self.anchor = None;
+		self.cursor = None;
+		cx.notify();
+	}
+
+	/// Space, Delete, Ctrl+A, Escape and the arrows while the list has focus.
+	fn key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+		let keystroke = &event.keystroke;
+		let ctrl = keystroke.modifiers.control || keystroke.modifiers.platform;
+		match keystroke.key.as_str() {
+			"a" if ctrl => self.pick_all(cx),
+			"escape" => self.clear_picked(cx),
+			"space" => self.set_picked_enabled(None, cx),
+			"delete" => self.confirm_remove_picked(window, cx),
+			key @ ("up" | "down") => {
+				let at = self
+					.cursor
+					.as_deref()
+					.and_then(|a| self.visible.iter().position(|v| v == a));
+				let next = match (at, key) {
+					(None, _) => 0,
+					(Some(at), "up") => at.saturating_sub(1),
+					(Some(at), _) => (at + 1).min(self.visible.len().saturating_sub(1)),
+				};
+				if let Some(id) = self.visible.get(next).cloned() {
+					self.click(&id, keystroke.modifiers, window, cx);
+				}
+			}
+			_ => return,
+		}
+		cx.stop_propagation();
+	}
+
+	/// What can be done to all picked mods, shown while two or more are picked.
+	fn bulk_bar(
+		&self,
+		groups: &Rc<Vec<(String, String)>>,
+		cx: &mut Context<Self>,
+	) -> Option<AnyElement> {
+		let n = self.block.len();
+		if n < 2 {
+			return None;
+		}
+		let theme = cx.theme().clone();
+		let (view, groups) = (cx.entity().downgrade(), groups.clone());
+		Some(
+			h_flex()
+				.gap_2()
+				.px_3()
+				.py_1p5()
+				.rounded(theme.radius)
+				.border_1()
+				.border_color(theme.primary.opacity(0.5))
+				.bg(theme.primary.opacity(0.08))
+				.child(
+					div()
+						.flex_1()
+						.font_weight(FontWeight::SEMIBOLD)
+						.child(t!("lib.picked", n = n).into_owned()),
+				)
+				.child(
+					Button::new("bulk-on")
+						.icon(Icon::new(IconName::Eye))
+						.label(t!("lib.bulk_enable"))
+						.small()
+						.outline()
+						.on_click(
+							cx.listener(|this, _, _, cx| this.set_picked_enabled(Some(true), cx)),
+						),
+				)
+				.child(
+					Button::new("bulk-off")
+						.icon(Icon::new(IconName::EyeOff))
+						.label(t!("lib.bulk_disable"))
+						.small()
+						.outline()
+						.on_click(
+							cx.listener(|this, _, _, cx| this.set_picked_enabled(Some(false), cx)),
+						),
+				)
+				.child(
+					Button::new("bulk-group")
+						.label(t!("lib.move_to_group"))
+						.small()
+						.outline()
+						.dropdown_menu(move |menu, _, _| group_items(menu, &view, &groups)),
+				)
+				.child(
+					Button::new("bulk-remove")
+						.icon(Icon::new(IconName::Trash))
+						.small()
+						.danger()
+						.tooltip(t!("lib.bulk_remove"))
+						.on_click(cx.listener(|this, _, window, cx| {
+							this.confirm_remove_picked(window, cx)
+						})),
+				)
+				.child(
+					Button::new("bulk-clear")
+						.icon(Icon::new(IconName::Close))
+						.small()
+						.ghost()
+						.tooltip(t!("lib.bulk_clear"))
+						.on_click(cx.listener(|this, _, _, cx| this.clear_picked(cx))),
+				)
+				.into_any_element(),
+		)
 	}
 
 	/// Asks for a name and puts a separator at `index`, or at the end.
@@ -1065,6 +1471,64 @@ fn separator_menu(
 			.on_click(move |_, _, cx| {
 				let id = id_remove.clone();
 				let _ = remove.update(cx, |this, cx| this.act(Action::Remove { id }, cx));
+			}),
+	)
+}
+
+/// "No group" and every separator, moving the picked mods there.
+fn group_items(
+	mut menu: PopupMenu,
+	view: &WeakEntity<LibraryPanel>,
+	groups: &Rc<Vec<(String, String)>>,
+) -> PopupMenu {
+	let options = std::iter::once((None, t!("lib.no_group").into_owned())).chain(
+		groups
+			.iter()
+			.map(|(id, name)| (Some(id.clone()), name.clone())),
+	);
+	for (group, name) in options {
+		let view = view.clone();
+		menu = menu.item(PopupMenuItem::new(name).on_click(move |_, _, cx| {
+			let group = group.clone();
+			let _ = view.update(cx, |this, cx| this.picked_to_group(group, cx));
+		}));
+	}
+	menu
+}
+
+/// The right-click menu of a row while several mods are picked.
+fn bulk_menu(
+	menu: PopupMenu,
+	view: &WeakEntity<LibraryPanel>,
+	groups: &Rc<Vec<(String, String)>>,
+	window: &mut Window,
+	cx: &mut Context<PopupMenu>,
+) -> PopupMenu {
+	let (on, off, remove, mover) = (view.clone(), view.clone(), view.clone(), view.clone());
+	let groups = groups.clone();
+	menu.item(
+		PopupMenuItem::new(t!("lib.bulk_enable"))
+			.icon(Icon::new(IconName::Eye))
+			.on_click(move |_, _, cx| {
+				let _ = on.update(cx, |this, cx| this.set_picked_enabled(Some(true), cx));
+			}),
+	)
+	.item(
+		PopupMenuItem::new(t!("lib.bulk_disable"))
+			.icon(Icon::new(IconName::EyeOff))
+			.on_click(move |_, _, cx| {
+				let _ = off.update(cx, |this, cx| this.set_picked_enabled(Some(false), cx));
+			}),
+	)
+	.submenu(t!("lib.move_to_group"), window, cx, move |sub, _, _| {
+		group_items(sub, &mover, &groups)
+	})
+	.separator()
+	.item(
+		PopupMenuItem::new(t!("lib.bulk_remove"))
+			.icon(Icon::new(IconName::Trash))
+			.on_click(move |_, window, cx| {
+				let _ = remove.update(cx, |this, cx| this.confirm_remove_picked(window, cx));
 			}),
 	)
 }
@@ -1223,6 +1687,22 @@ impl Render for LibraryPanel {
 			return div().into_any_element();
 		};
 		let filter = widgets::text(&self.filter, cx).to_lowercase();
+		let quick = self.quick;
+		// Search and quick filters show matches from every group, so headings would only get
+		// in the way.
+		let narrowed = !filter.is_empty() || quick != Quick::All;
+		self.picked
+			.retain(|id| library.mods.iter().any(|m| m.id == *id && !m.separator));
+		self.block = Rc::new(if self.picked.len() > 1 {
+			library
+				.mods
+				.iter()
+				.filter(|m| self.picked.contains(&m.id))
+				.map(|m| m.id.clone())
+				.collect()
+		} else {
+			Vec::new()
+		});
 		let count = library.mods.len();
 		let enabled = library
 			.mods
@@ -1243,9 +1723,40 @@ impl Render for LibraryPanel {
 				)
 			})
 			.count();
+		let quick_view = cx.entity().downgrade();
 		let toolbar = h_flex()
 			.gap_2()
 			.child(div().w(px(280.)).child(Input::new(&self.filter).small()))
+			.child(
+				Button::new("lib-quick")
+					.icon(Icon::new(IconName::Funnel))
+					.when(quick != Quick::All, |this| this.label(quick.label()))
+					.small()
+					.map(|this| {
+						if quick == Quick::All {
+							this.ghost()
+						} else {
+							this.primary()
+						}
+					})
+					.tooltip(t!("lib.quick_tip"))
+					.dropdown_menu(move |mut menu, _, _| {
+						for q in Quick::LIST {
+							let view = quick_view.clone();
+							menu = menu.item(
+								PopupMenuItem::new(q.label()).checked(q == quick).on_click(
+									move |_, _, cx| {
+										let _ = view.update(cx, |this, cx| {
+											this.quick = q;
+											cx.notify();
+										});
+									},
+								),
+							);
+						}
+						menu
+					}),
+			)
 			.child(div().flex_1().child(hint(
 				t!("lib.summary", enabled = enabled, count = total).into_owned(),
 				cx,
@@ -1342,32 +1853,49 @@ impl Render for LibraryPanel {
 				.map(|m| (m.id.clone(), m.name.clone()))
 				.collect(),
 		);
+		let groups_for_bar = groups.clone();
 		let mut list = v_flex();
 		let mut number = 0;
 		let mut folded = false;
+		let mut visible = Vec::new();
 		for (ix, info) in library.mods.iter().enumerate() {
 			if info.separator {
-				// Searching shows matches from every group, so headings would only get in the way.
-				if filter.is_empty() {
+				if !narrowed {
 					let members: Vec<&ModInfo> = library.mods[ix + 1..]
 						.iter()
 						.take_while(|m| !m.separator)
 						.collect();
 					let on = members.iter().filter(|m| m.enabled).count();
-					list = list.child(self.separator_row(ix, count, info, (on, members.len()), cx));
+					let row =
+						self.separator_row(ix, count, info, (on, members.len(), number + 1), cx);
+					list = list.child(row);
 				}
 				folded = info.collapsed;
 				continue;
 			}
 			number += 1;
-			if (filter.is_empty() && folded)
+			let n = problems.get(&info.id).copied().unwrap_or(0);
+			let shown = match quick {
+				Quick::All => true,
+				Quick::Enabled => info.enabled,
+				Quick::Disabled => !info.enabled,
+				Quick::Overlaps => info.wins() + info.losses() > 0,
+				Quick::Problems => n > 0,
+				Quick::Updates => self
+					.pending(info)
+					.is_some_and(|p| !matches!(p, Pending::Failed(_))),
+				Quick::NoSource => info.source.is_none(),
+			};
+			if !shown
+				|| (!narrowed && folded)
 				|| (!filter.is_empty() && !info.name.to_lowercase().contains(&filter))
 			{
 				continue;
 			}
-			let n = problems.get(&info.id).copied().unwrap_or(0);
+			visible.push(info.id.clone());
 			list = list.child(self.row(ix, number, count, info, n, &groups, cx));
 		}
+		self.visible = visible;
 		// Dropping below the last row puts the mod or group at the end.
 		list = list.child(
 			div()
@@ -1387,6 +1915,7 @@ impl Render for LibraryPanel {
 			.gap_2()
 			.child(toolbar)
 			.children(self.suggestions_panel(cx))
+			.children(self.bulk_bar(&groups_for_bar, cx))
 			.when(self.identifying.is_some(), |this| {
 				this.child(hint(t!("lib.identifying"), cx))
 			})
@@ -1398,6 +1927,8 @@ impl Render for LibraryPanel {
 					.rounded(cx.theme().radius)
 					.border_1()
 					.border_color(cx.theme().border)
+					.track_focus(&self.focus)
+					.on_key_down(cx.listener(Self::key))
 					.child(list.size_full().overflow_y_scrollbar()),
 			)
 			.into_any_element()
