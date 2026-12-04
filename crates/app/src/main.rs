@@ -53,7 +53,9 @@ fn run_window(files: Vec<PathBuf>) {
 		single_instance::Start::First(listener) => listener,
 	};
 	let _socket_cleanup = single_instance::Cleanup;
-	desktop::refresh_if_installed();
+	if !paths.is_portable() {
+		desktop::refresh_if_installed();
+	}
 	let (request_tx, request_rx) = smol::channel::unbounded::<Vec<PathBuf>>();
 	if let Some(listener) = listener {
 		single_instance::listen(listener, move |files| {

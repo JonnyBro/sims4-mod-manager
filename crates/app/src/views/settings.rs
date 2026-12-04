@@ -691,8 +691,10 @@ impl Render for SettingsView {
 					})),
 				cx,
 			))
-			.child(field(t!("set.desktop").into_owned(), desktop, cx))
-			.child(hint(t!("set.desktop_hint"), cx))
+			.when(!cfg!(debug_assertions), |this| {
+				this.child(field(t!("set.desktop").into_owned(), desktop, cx))
+					.child(hint(t!("set.desktop_hint"), cx))
+			})
 			.overflow_y_scrollbar()
 	}
 }

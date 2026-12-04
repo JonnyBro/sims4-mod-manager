@@ -32,7 +32,7 @@ pub fn release() {
 fn socket_path(paths: &AppPaths) -> PathBuf {
 	std::env::var_os("XDG_RUNTIME_DIR")
 		.map(PathBuf::from)
-		.filter(|dir| dir.is_dir())
+		.filter(|dir| dir.is_dir() && !paths.is_portable())
 		.unwrap_or_else(|| paths.cache_dir().to_path_buf())
 		.join("sims4-mod-manager.sock")
 }
