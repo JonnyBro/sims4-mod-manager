@@ -26,8 +26,8 @@ use super::mod_details::ModDetails;
 use super::mods_table::{self, ModsTable};
 use crate::cli::problem_text;
 use crate::model::{Model, Mods};
-use crate::theme::Mono;
 use crate::widgets::{self, empty_state, hint, page_header};
+use jonny_rust_ui::theme::Mono;
 
 pub struct ModsView {
 	model: Entity<Model>,

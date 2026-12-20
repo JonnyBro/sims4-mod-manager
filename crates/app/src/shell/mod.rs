@@ -26,11 +26,11 @@ use s4mm_core::{AppPaths, Command, Engine, Event, Settings};
 
 use crate::icons::AppIcon;
 use crate::model::{EngineEvent, Model, TaskFinished};
-use crate::theme::Mono;
 use crate::views::{
 	conflicts::ConflictsView, curseforge::CurseForgeView, game::GameView, mods::ModsView,
 	settings::SettingsView,
 };
+use jonny_rust_ui::theme::Mono;
 use tasks::TasksPanel;
 
 pub const APP_NAME: &str = "The Sims 4 Mod Manager Linux";
@@ -213,7 +213,7 @@ impl Shell {
 			cx.observe(&model, |_, _, cx| cx.notify()),
 			cx.observe_window_appearance(window, |this, window, cx| {
 				let settings = this.model.read(cx).settings.clone();
-				crate::theme::apply(&settings, window, cx);
+				crate::apply_theme(&settings, window, cx);
 			}),
 		];
 
@@ -246,7 +246,7 @@ impl Shell {
 		match event {
 			Event::SettingsSaved(settings) => {
 				rust_i18n::set_locale(settings.language.locale());
-				crate::theme::apply(settings, window, cx);
+				crate::apply_theme(settings, window, cx);
 				window.refresh();
 			}
 			Event::SettingsSaveFailed(error) => {

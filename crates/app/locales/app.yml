@@ -29,9 +29,6 @@ page.mods:
 page.settings:
   en: "Settings"
   ru: "Настройки"
-set.patreon_session:
-  en: "Sign-in"
-  ru: "Вход"
 set.patreon_placeholder:
   en: "The session_id cookie of patreon.com"
   ru: "Кука session_id с patreon.com"
@@ -68,18 +65,9 @@ set.ll_imported:
 set.patreon_imported:
   en: "Patreon sign-in taken from %{browser} (profile %{profile})."
   ru: "Вход в Patreon взят из %{browser} (профиль %{profile})."
-set.app:
-  en: "Application"
-  ru: "Приложение"
-set.appearance:
-  en: "Appearance"
-  ru: "Внешний вид"
 set.check_updates:
   en: "Check for a new version at start"
   ru: "Проверять новую версию при запуске"
-set.dark_scheme:
-  en: "Dark scheme:"
-  ru: "Тёмная схема:"
 set.desktop:
   en: "Application menu"
   ru: "Меню приложений"
@@ -92,9 +80,6 @@ set.desktop_added:
 set.desktop_hint:
   en: "Adds a shortcut with the app icon to the application menu and makes Mod Manager Download on Nexus Mods open this app."
   ru: "Добавляет ярлык с иконкой в меню приложений, а кнопка Mod Manager Download на Nexus Mods начинает открывать это приложение."
-set.nexus_key:
-  en: "API key"
-  ru: "Ключ API"
 set.nexus_placeholder:
   en: "Personal API key"
   ru: "Personal API Key"
@@ -108,8 +93,8 @@ set.nexus_free:
   en: "Account %{name}, no Premium: press Mod Manager Download on the file page and the file comes here."
   ru: "Аккаунт %{name} без Premium: нажимайте Mod Manager Download на странице файла, и файл придёт сюда."
 set.nexus_hint:
-  en: "Take the Personal API Key at the bottom of nexusmods.com/settings/api-keys. It is stored only in the settings file on this computer and sent only to Nexus Mods. Without Premium, Nexus gives files only through its Mod Manager Download button, so add the app to the application menu below."
-  ru: "Personal API Key есть внизу страницы nexusmods.com/settings/api-keys. Ключ хранится только в файле настроек на этом компьютере и отправляется только в Nexus Mods. Без Premium Nexus отдаёт файлы только через кнопку Mod Manager Download, поэтому добавьте приложение в меню ниже."
+  en: "Take the Personal API Key at the bottom of nexusmods.com/settings/api-keys. It is stored only in the settings file on this computer and sent only to Nexus Mods. Without Premium, Nexus gives files only through its Mod Manager Download button, so add the app to the application menu in the Application section."
+  ru: "Personal API Key есть внизу страницы nexusmods.com/settings/api-keys. Ключ хранится только в файле настроек на этом компьютере и отправляется только в Nexus Mods. Без Premium Nexus отдаёт файлы только через кнопку Mod Manager Download, поэтому добавьте приложение в меню приложений в разделе Приложение."
 set.desktop_remove:
   en: "Remove"
   ru: "Убрать"
@@ -119,30 +104,6 @@ set.desktop_removed:
 set.desktop_update:
   en: "Update Entry"
   ru: "Обновить ярлык"
-set.language:
-  en: "Language:"
-  ru: "Язык:"
-set.language_system:
-  en: "System"
-  ru: "Системный"
-set.light_scheme:
-  en: "Light scheme:"
-  ru: "Светлая схема:"
-set.scheme_default:
-  en: "Default"
-  ru: "Стандартная"
-set.theme:
-  en: "Theme:"
-  ru: "Тема:"
-set.theme_dark:
-  en: "Dark"
-  ru: "Тёмная"
-set.theme_light:
-  en: "Light"
-  ru: "Светлая"
-set.theme_system:
-  en: "System"
-  ru: "Системная"
 set.updates:
   en: "Updates"
   ru: "Обновления"
@@ -302,9 +263,21 @@ mods.problems_in:
 set.game:
   en: "Game"
   ru: "Игра"
+set.accounts:
+  en: "Accounts"
+  ru: "Аккаунты"
+set.game_found:
+  en: "Found games"
+  ru: "Найденные игры"
+set.game_current:
+  en: "in use"
+  ru: "выбрана"
+set.game_use:
+  en: "Use"
+  ru: "Выбрать"
 set.game_folders:
-  en: "Added folders:"
-  ru: "Добавленные папки:"
+  en: "Added folders"
+  ru: "Добавленные папки"
 set.game_add:
   en: "Add Folder"
   ru: "Добавить папку"
@@ -701,9 +674,6 @@ cli.conflict_shared:
 cli.conflict_summary:
   en: "Script clashes: %{scripts}, identical files: %{copies}, shared resources: %{shared}, hidden as likely copies or inside one folder: %{hidden} (show them with --all)."
   ru: "Конфликтов скриптов: %{scripts}, одинаковых файлов: %{copies}, общих ресурсов: %{shared}, скрыто как вероятные копии или внутри одной папки: %{hidden} (показать: --all)."
-set.cf_key:
-  en: "API key:"
-  ru: "Ключ API:"
 set.cf_key_placeholder:
   en: "Your CurseForge API key"
   ru: "Ваш ключ API CurseForge"
@@ -1092,8 +1062,8 @@ cf.open_again:
   en: "Open Again"
   ru: "Открыть ещё раз"
 set.downloads:
-  en: "Downloads folder:"
-  ru: "Папка загрузок:"
+  en: "Downloads folder"
+  ru: "Папка загрузок"
 set.downloads_hint:
   en: "Where the browser saves files. Mods that can only be downloaded on the website are picked up from here."
   ru: "Куда браузер сохраняет файлы. Отсюда менеджер забирает моды, которые можно скачать только на сайте."

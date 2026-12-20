@@ -16,7 +16,7 @@ use s4mm_core::engine::{TaskId, TaskState};
 
 use crate::icons::AppIcon;
 use crate::model::{LogLine, Model, Severity};
-use crate::theme::Mono;
+use jonny_rust_ui::theme::Mono;
 
 const PANEL_HEIGHT: f32 = 280.;
 const LINE_HEIGHT: f32 = 20.;

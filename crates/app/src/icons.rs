@@ -20,6 +20,7 @@ icon_assets!(
 		Funnel,
 		Gamepad2,
 		Image,
+		KeyRound,
 		Layers,
 		Link,
 		ListTodo,
@@ -61,6 +62,7 @@ pub enum AppIcon {
 	Download,
 	Tasks,
 	Settings,
+	Accounts,
 }
 
 impl AppIcon {
@@ -72,6 +74,7 @@ impl AppIcon {
 			Self::Download => IconName::Download,
 			Self::Tasks => IconName::ListTodo,
 			Self::Settings => IconName::Settings,
+			Self::Accounts => IconName::KeyRound,
 		}
 	}
 }

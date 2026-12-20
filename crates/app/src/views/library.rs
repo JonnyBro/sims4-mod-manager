@@ -19,8 +19,8 @@ use s4mm_core::installed::Source;
 use s4mm_core::library::{Action, ModInfo};
 
 use crate::model::{EngineEvent, Model, Mods, OUTSIDE};
-use crate::theme::Mono;
 use crate::widgets::{self, format_date, format_size, hint};
+use jonny_rust_ui::theme::Mono;
 
 pub struct LibraryPanel {
 	model: Entity<Model>,

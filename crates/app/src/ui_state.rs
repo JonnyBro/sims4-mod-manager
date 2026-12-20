@@ -10,6 +10,8 @@ use serde::{Deserialize, Serialize};
 #[serde(default)]
 pub struct UiState {
 	pub window: Option<SavedBounds>,
+	/// Text and control size, 1 is 100%.
+	pub scale: f32,
 	pub page: String,
 	pub tasks_open: bool,
 	pub mods: ModsPrefs,
@@ -39,6 +41,7 @@ impl Default for UiState {
 	fn default() -> Self {
 		Self {
 			window: None,
+			scale: 1.,
 			page: String::new(),
 			tasks_open: true,
 			mods: ModsPrefs::default(),

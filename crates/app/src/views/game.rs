@@ -11,8 +11,8 @@ use s4mm_core::maintenance::{Action, Report};
 use s4mm_core::mods::ModList;
 
 use crate::model::{Model, Mods};
-use crate::theme::Mono;
 use crate::widgets::{empty_state, field, format_size, hint, page_header};
+use jonny_rust_ui::theme::Mono;
 
 /// Lines of a report shown before Copy is needed for the rest.
 const REPORT_LINES: usize = 12;

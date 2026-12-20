@@ -10,8 +10,8 @@ use rust_i18n::t;
 use s4mm_core::conflicts::{Report, type_name};
 
 use crate::model::{Conflicts, Model};
-use crate::theme::Mono;
 use crate::widgets::{empty_state, format_size, hint, page_header};
+use jonny_rust_ui::theme::Mono;
 
 /// Overlaps past this many are counted but not drawn.
 const MAX_SHOWN: usize = 200;

@@ -6,7 +6,6 @@ mod icons;
 mod model;
 mod shell;
 mod single_instance;
-mod theme;
 mod ui_state;
 mod views;
 mod widgets;
@@ -16,8 +15,18 @@ use std::process::ExitCode;
 
 use clap::Parser;
 use gpui_kit::*;
+use jonny_rust_ui::theme::{self, Accent, Appearance, Brand, Mode};
+use s4mm_core::settings::Theme;
 use s4mm_core::{AppPaths, Settings};
 use tracing_subscriber::prelude::*;
+
+/// The name is part of the default schemes' names in the settings file.
+const BRAND: Brand = Brand {
+	name: "S4MM",
+	accent: Accent::GREEN,
+};
+
+const MIN_SIZE: Size<Pixels> = size(px(800.), px(500.));
 
 fn main() -> ExitCode {
 	let args = cli::Cli::parse();
@@ -69,21 +78,22 @@ fn run_window(files: Vec<PathBuf>) {
 	// One global locale for this crate, the core and gpui-component.
 	rust_i18n::set_locale(settings.language.locale());
 
-	let saved_window = ui_state::UiState::load(&paths.ui_state_file()).window;
+	let ui = ui_state::UiState::load(&paths.ui_state_file());
 
 	gpui_kit::application()
 		.with_assets(icons::AppAssets)
 		.run(move |cx: &mut App| {
 			gpui_kit::init(cx);
-			theme::install(cx);
+			theme::install(BRAND, cx);
+			theme::set_scale(ui.scale, cx);
 			// System notifications are sent under this name.
 			cx.set_app_identity("sims4-mod-manager", shell::APP_NAME);
 
 			let options = WindowOptions {
-				window_bounds: Some(saved_window.map(|b| b.to_window()).unwrap_or_else(|| {
-					WindowBounds::Windowed(Bounds::centered(None, size(px(1100.), px(720.)), cx))
+				window_bounds: Some(ui.window.map(|b| b.to_window()).unwrap_or_else(|| {
+					WindowBounds::Windowed(Bounds::centered(None, first_size(cx), cx))
 				})),
-				window_min_size: Some(size(px(800.), px(500.))),
+				window_min_size: Some(MIN_SIZE),
 				titlebar: Some(TitlebarOptions {
 					title: Some(shell::APP_NAME.into()),
 					..Default::default()
@@ -92,7 +102,7 @@ fn run_window(files: Vec<PathBuf>) {
 				..Default::default()
 			};
 			let main = gpui_kit::open_window(options, cx, move |window, cx| {
-				theme::apply(&settings, window, cx);
+				apply_theme(&settings, window, cx);
 				cx.new(|cx| shell::Shell::new(paths, settings, request_rx, files, window, cx))
 			})
 			.expect("open window");
@@ -108,6 +118,34 @@ fn run_window(files: Vec<PathBuf>) {
 			.detach();
 			cx.activate(true);
 		});
+}
+
+fn first_size(cx: &App) -> Size<Pixels> {
+	let wanted = size(px(1440.), px(860.));
+	let Some(display) = cx.primary_display() else {
+		return wanted;
+	};
+	let screen = display.bounds().size;
+	size(
+		wanted.width.min(screen.width * 0.9).max(MIN_SIZE.width),
+		wanted.height.min(screen.height * 0.9).max(MIN_SIZE.height),
+	)
+}
+
+fn apply_theme(settings: &Settings, window: &mut Window, cx: &mut App) {
+	theme::apply(&appearance(settings), window, cx);
+}
+
+fn appearance(settings: &Settings) -> Appearance {
+	Appearance {
+		mode: match settings.theme {
+			Theme::System => Mode::System,
+			Theme::Dark => Mode::Dark,
+			Theme::Light => Mode::Light,
+		},
+		dark_scheme: settings.dark_scheme.clone(),
+		light_scheme: settings.light_scheme.clone(),
+	}
 }
 
 fn fatal(message: &str) -> ! {
