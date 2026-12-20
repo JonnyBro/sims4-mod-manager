@@ -15,7 +15,11 @@ rustPlatform.buildRustPackage {
 
   src = lib.cleanSource ../.;
 
-  cargoLock.lockFile = ../Cargo.lock;
+  cargoLock = {
+    lockFile = ../Cargo.lock;
+    # For jonny-rust-ui, which comes from git.
+    allowBuiltinFetchGit = true;
+  };
 
   cargoBuildFlags = [ "-p" "sims4-mod-manager" ];
 
