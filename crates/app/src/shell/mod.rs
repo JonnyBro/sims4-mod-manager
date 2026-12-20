@@ -1,36 +1,40 @@
+//! The window: the top bar, the mod list with the tabs beside it, tasks and the status bar.
+
+mod dialogs;
+mod menu_bar;
+mod panes;
+mod status_bar;
 mod tasks;
+mod top_bar;
 
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
+use gpui_kit::component::input::InputState;
+use gpui_kit::component::menu::AppMenuBar;
 use gpui_kit::component::notification::Notification;
-use gpui_kit::component::sidebar::{
-	Sidebar, SidebarCollapsible, SidebarFooter, SidebarGroup, SidebarHeader, SidebarMenu,
-	SidebarMenuItem,
-};
-use gpui_kit::component::{
-	ActiveTheme, Disableable, Icon, IconName, Selectable, Sizable, StyledExt, WindowExt, h_flex,
-	v_flex,
-};
+use gpui_kit::component::resizable::ResizableState;
+use gpui_kit::component::{ActiveTheme, WindowExt, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
+use jonny_rust_ui::shell::drop_highlight;
+use jonny_rust_ui::theme;
 use rust_i18n::t;
 use s4mm_core::app_update::Release;
 use s4mm_core::engine::{TaskKind, TaskSnapshot, TaskState};
 use s4mm_core::game::Source;
 use s4mm_core::{AppPaths, Command, Engine, Event, Settings};
 
-use crate::icons::AppIcon;
 use crate::model::{EngineEvent, Model, TaskFinished};
 use crate::views::{
-	conflicts::ConflictsView, curseforge::CurseForgeView, game::GameView, mods::ModsView,
-	settings::SettingsView,
+	conflicts::ConflictsView, curseforge::CurseForgeView, folder::FolderView, game::GameView,
+	library::LibraryPanel, mod_details::ModDetails, settings::SettingsView,
 };
-use jonny_rust_ui::theme::Mono;
+use crate::widgets;
+pub use menu_bar::MenuAction;
+use menu_bar::MenuState;
 use tasks::TasksPanel;
 
 pub const APP_NAME: &str = "The Sims 4 Mod Manager Linux";
@@ -38,57 +42,6 @@ pub const APP_NAME: &str = "The Sims 4 Mod Manager Linux";
 /// A batch that ran at least this long gets a system notification.
 const NOTIFY_AFTER: Duration = Duration::from_secs(5);
 const NOTIFICATION_TAG: &str = "sims4-mod-manager-tasks";
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Page {
-	Mods,
-	CurseForge,
-	Conflicts,
-	Game,
-	Settings,
-}
-
-impl Page {
-	const MAIN: [Self; 4] = [Self::Mods, Self::CurseForge, Self::Conflicts, Self::Game];
-
-	fn label(self) -> String {
-		match self {
-			Self::Mods => t!("page.mods"),
-			Self::CurseForge => "CurseForge".into(),
-			Self::Conflicts => t!("page.conflicts"),
-			Self::Game => t!("page.game"),
-			Self::Settings => t!("page.settings"),
-		}
-		.into_owned()
-	}
-
-	fn icon(self) -> AppIcon {
-		match self {
-			Self::Mods => AppIcon::Mods,
-			Self::CurseForge => AppIcon::Download,
-			Self::Conflicts => AppIcon::Conflicts,
-			Self::Game => AppIcon::Game,
-			Self::Settings => AppIcon::Settings,
-		}
-	}
-
-	fn key(self) -> &'static str {
-		match self {
-			Self::Mods => "mods",
-			Self::CurseForge => "curseforge",
-			Self::Conflicts => "conflicts",
-			Self::Game => "game",
-			Self::Settings => "settings",
-		}
-	}
-
-	fn from_key(key: &str) -> Option<Self> {
-		Self::MAIN
-			.into_iter()
-			.chain([Self::Settings])
-			.find(|page| page.key() == key)
-	}
-}
 
 enum Update {
 	None,
@@ -100,8 +53,16 @@ enum Update {
 
 pub struct Shell {
 	model: Entity<Model>,
-	page: Page,
-	mods: Entity<ModsView>,
+	menu_bar: Entity<AppMenuBar>,
+	menu_state: MenuState,
+	panes: Entity<ResizableState>,
+	/// The settings take the place of the panes.
+	settings_open: bool,
+	profile_name: Entity<InputState>,
+	link_input: Entity<InputState>,
+	library: Entity<LibraryPanel>,
+	details: Entity<ModDetails>,
+	folder: Entity<FolderView>,
 	curseforge: Entity<CurseForgeView>,
 	conflicts: Entity<ConflictsView>,
 	game: Entity<GameView>,
@@ -172,15 +133,12 @@ impl Shell {
 		window.on_window_should_close(cx, {
 			let model = model.downgrade();
 			move |window, cx| {
-				let bounds = crate::ui_state::SavedBounds::from_window(window.window_bounds());
-				let _ = model.update(cx, |model, _| {
-					model.ui.window = Some(bounds);
-					model.save_ui();
-				});
+				let _ = model.update(cx, |model, cx| save_window(model, window, cx));
 				true
 			}
 		});
 
+		let library = cx.new(|cx| LibraryPanel::new(model.clone(), window, cx));
 		let subscriptions = vec![
 			cx.subscribe_in(
 				&model,
@@ -211,22 +169,40 @@ impl Shell {
 				}
 			}),
 			cx.observe(&model, |_, _, cx| cx.notify()),
+			cx.observe(&library, |_, _, cx| cx.notify()),
 			cx.observe_window_appearance(window, |this, window, cx| {
 				let settings = this.model.read(cx).settings.clone();
 				crate::apply_theme(&settings, window, cx);
 			}),
 		];
 
-		let page = Page::from_key(&model.read(cx).ui.page).unwrap_or(Page::Mods);
+		menu_bar::init(window, cx);
 		let mut shell = Self {
-			mods: cx.new(|cx| ModsView::new(model.clone(), window, cx)),
+			menu_bar: AppMenuBar::new(cx),
+			menu_state: MenuState::default(),
+			panes: cx.new(|_| ResizableState::default()),
+			settings_open: false,
+			profile_name: widgets::new_input(
+				"",
+				t!("profile.name_placeholder").into_owned(),
+				window,
+				cx,
+			),
+			link_input: widgets::new_input(
+				"",
+				t!("mods.link_placeholder").into_owned(),
+				window,
+				cx,
+			),
+			library,
+			details: cx.new(|cx| ModDetails::new(model.clone(), cx)),
+			folder: cx.new(|cx| FolderView::new(model.clone(), window, cx)),
 			curseforge: cx.new(|cx| CurseForgeView::new(model.clone(), window, cx)),
 			conflicts: cx.new(|cx| ConflictsView::new(model.clone(), cx)),
 			game: cx.new(|cx| GameView::new(model.clone(), cx)),
 			settings: cx.new(|cx| SettingsView::new(model.clone(), window, cx)),
 			tasks: cx.new(|cx| TasksPanel::new(model.clone(), cx)),
 			model,
-			page,
 			unseen: Vec::new(),
 			unseen_long: false,
 			update: Update::None,
@@ -370,11 +346,8 @@ impl Shell {
 
 	/// The new process must not find this one's socket and hand its start back.
 	fn restart(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-		let bounds = crate::ui_state::SavedBounds::from_window(window.window_bounds());
-		self.model.update(cx, |model, _| {
-			model.ui.window = Some(bounds);
-			model.save_ui();
-		});
+		self.model
+			.update(cx, |model, cx| save_window(model, window, cx));
 		crate::single_instance::release();
 		let started = s4mm_core::app_update::current_exe()
 			.and_then(|exe| std::process::Command::new(exe).spawn());
@@ -387,41 +360,6 @@ impl Shell {
 		}
 	}
 
-	fn update_button(&self, cx: &mut Context<Self>) -> Option<Button> {
-		let button = Button::new("app-update").small().w_full().justify_start();
-		Some(match &self.update {
-			Update::None => return None,
-			Update::Available(release)
-				if release.installable() && s4mm_core::app_update::can_replace_self() =>
-			{
-				button
-					.primary()
-					.icon(Icon::from(AppIcon::Download))
-					.label(t!("update.available", version = release.version).into_owned())
-					.on_click(cx.listener(|this, _, _, cx| this.install_update(cx)))
-			}
-			// Installed by a package manager, or nothing to update from.
-			Update::Available(release) => {
-				let url = release.url.clone();
-				button
-					.ghost()
-					.icon(Icon::new(IconName::ExternalLink))
-					.label(t!("update.open_page", version = release.version).into_owned())
-					.on_click(move |_, _, cx| cx.open_url(&url))
-			}
-			Update::Installing(_) => button
-				.ghost()
-				.loading(true)
-				.disabled(true)
-				.label(t!("update.installing").into_owned()),
-			Update::Installed => button
-				.primary()
-				.icon(Icon::new(IconName::RefreshCw))
-				.label(t!("update.restart").into_owned())
-				.on_click(cx.listener(|this, _, window, cx| this.restart(window, cx))),
-		})
-	}
-
 	/// Installs what it can and says what it can't; nothing to do for an empty list.
 	pub fn install(&mut self, paths: Vec<PathBuf>, window: &mut Window, cx: &mut Context<Self>) {
 		if paths.is_empty() {
@@ -431,7 +369,7 @@ impl Shell {
 		for link in links {
 			let url = link.to_string_lossy().into_owned();
 			self.model.update(cx, |m, _| m.install_link(url, None));
-			self.set_page(Page::Mods, cx);
+			self.show_settings(false, cx);
 		}
 		if paths.is_empty() {
 			return;
@@ -441,7 +379,7 @@ impl Shell {
 			.map(|p| std::path::absolute(&p).unwrap_or(p))
 			.partition(|p| s4mm_core::install::can_install(p));
 		for path in unusable {
-			let text = t!("install.cannot", name = crate::widgets::file_name(&path));
+			let text = t!("install.cannot", name = widgets::file_name(&path));
 			window.push_notification(Notification::warning(text.into_owned()), cx);
 		}
 		if usable.is_empty() {
@@ -449,145 +387,18 @@ impl Shell {
 		}
 		let has_game = self.model.update(cx, |m, _| m.install(usable));
 		if has_game {
-			self.set_page(Page::Mods, cx);
+			self.show_settings(false, cx);
 		} else {
 			window.push_notification(Notification::error(t!("mods.no_game").into_owned()), cx);
 		}
 	}
+}
 
-	fn set_page(&mut self, page: Page, cx: &mut Context<Self>) {
-		// The game may have run since the page was last shown.
-		if page == Page::Game && self.page != Page::Game {
-			self.model.update(cx, |m, _| {
-				m.game_action(s4mm_core::maintenance::Action::Read)
-			});
-		}
-		self.page = page;
-		self.model.update(cx, |model, _| {
-			model.ui.page = page.key().into();
-			model.save_ui();
-		});
-		cx.notify();
-	}
-
-	fn nav_item(&self, page: Page, cx: &mut Context<Self>) -> SidebarMenuItem {
-		SidebarMenuItem::new(page.label())
-			.icon(Icon::from(page.icon()))
-			.active(self.page == page)
-			.on_click(cx.listener(move |this, _, _, cx| this.set_page(page, cx)))
-	}
-
-	/// The game every page works with, and a menu to switch it when there is more than one.
-	fn game_switcher(&self, cx: &mut Context<Self>) -> AnyElement {
-		let model = self.model.read(cx);
-		let theme = cx.theme();
-		let subtitle = match &model.game {
-			Some(game) => source_label(game),
-			None if !model.games_loaded => t!("game.loading").into_owned(),
-			None => t!("game.not_found").into_owned(),
-		};
-		let games = model.games.found.clone();
-		let several = games.len() > 1;
-		let current = model.game.as_ref().map(|g| g.user_dir.clone());
-		let model = self.model.downgrade();
-		let header = SidebarHeader::new().w_full().child(
-			h_flex()
-				.w_full()
-				.gap_2()
-				.child(
-					Icon::from(AppIcon::Mods)
-						.text_color(theme.primary)
-						.flex_shrink_0(),
-				)
-				.child(
-					v_flex()
-						.flex_1()
-						.min_w_0()
-						.child(div().truncate().font_semibold().child("The Sims 4"))
-						.child(
-							div()
-								.text_xs()
-								.text_color(theme.muted_foreground)
-								.truncate()
-								.child(subtitle),
-						),
-				)
-				.when(several, |this| {
-					this.child(
-						Icon::new(IconName::ChevronsUpDown)
-							.small()
-							.text_color(theme.muted_foreground),
-					)
-				}),
-		);
-		if !several {
-			return header.into_any_element();
-		}
-		header
-			.dropdown_menu(move |mut menu, _, _| {
-				for game in &games {
-					let model = model.clone();
-					let chosen = game.clone();
-					menu = menu.item(
-						PopupMenuItem::new(format!("{}, {}", source_label(game), location(game)))
-							.checked(current.as_ref() == Some(&game.user_dir))
-							.on_click(move |_, _, cx| {
-								let chosen = chosen.clone();
-								let _ = model.update(cx, |m, cx| m.set_game(Some(chosen), cx));
-							}),
-					);
-				}
-				menu
-			})
-			.into_any_element()
-	}
-
-	fn sidebar(&self, cx: &mut Context<Self>) -> impl IntoElement {
-		let version = s4mm_core::VERSION;
-		let muted = cx.theme().muted_foreground;
-		Sidebar::new("sidebar")
-			.collapsible(SidebarCollapsible::None)
-			.w(px(230.))
-			.header(self.game_switcher(cx))
-			.child(
-				SidebarGroup::new(t!("nav.main")).child(
-					SidebarMenu::new().children(
-						Page::MAIN
-							.into_iter()
-							.map(|page| self.nav_item(page, cx))
-							.collect::<Vec<_>>(),
-					),
-				),
-			)
-			.footer(
-				SidebarFooter::new().p_0().child(
-					v_flex()
-						.w_full()
-						.gap_1()
-						.children(self.update_button(cx))
-						.child(
-							Button::new("nav-settings")
-								.icon(Icon::from(Page::Settings.icon()))
-								.label(Page::Settings.label())
-								.ghost()
-								.w_full()
-								.justify_start()
-								.selected(self.page == Page::Settings)
-								.on_click(
-									cx.listener(|this, _, _, cx| this.set_page(Page::Settings, cx)),
-								),
-						)
-						.child(
-							div()
-								.px_3()
-								.text_xs()
-								.mono(cx)
-								.text_color(muted)
-								.child(format!("v{version}")),
-						),
-				),
-			)
-	}
+fn save_window(model: &mut Model, window: &Window, cx: &App) {
+	let bounds = crate::ui_state::SavedBounds::from_window(window.window_bounds());
+	model.ui.window = Some(bounds);
+	model.ui.scale = theme::scale(cx);
+	model.save_ui();
 }
 
 /// The library or prefix the game was found in; the user folder deep inside it is the same everywhere.
@@ -597,22 +408,7 @@ pub fn location(game: &s4mm_core::Game) -> String {
 		Source::Wine { prefix } => prefix.display().to_string(),
 		Source::Custom => game.user_dir.display().to_string(),
 	};
-	crate::widgets::shorten_middle(&path, 60)
-}
-
-/// The Mods folder with the long part inside a library or prefix left out.
-pub fn short_mods_dir(game: &s4mm_core::Game) -> String {
-	let root = match &game.source {
-		Source::Steam { library } => library,
-		Source::Wine { prefix } => prefix,
-		Source::Custom => return game.mods_dir().display().to_string(),
-	};
-	let folder = game
-		.user_dir
-		.file_name()
-		.map(|n| n.to_string_lossy().into_owned())
-		.unwrap_or_default();
-	format!("{}/.../{folder}/Mods", root.display())
+	widgets::shorten_middle(&path, 60)
 }
 
 /// Where the game was found and its version.
@@ -629,34 +425,27 @@ pub fn source_label(game: &s4mm_core::Game) -> String {
 }
 
 impl Render for Shell {
-	fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-		let content = match self.page {
-			Page::Mods => self.mods.clone().into_any_element(),
-			Page::CurseForge => self.curseforge.clone().into_any_element(),
-			Page::Conflicts => self.conflicts.clone().into_any_element(),
-			Page::Game => self.game.clone().into_any_element(),
-			Page::Settings => self.settings.clone().into_any_element(),
-		};
-		let drop_tint = cx.theme().primary.opacity(0.08);
-		let drop_border = cx.theme().primary;
+	fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+		self.sync_menus(cx);
+		let compact = top_bar::compact(window, cx);
+		let top = self.top_bar(compact, cx);
+		let content = self.content(window, cx);
+		let status = self.status_bar(compact, cx).into_any_element();
 		v_flex()
 			.id("shell")
+			.relative()
 			.size_full()
-			.bg(cx.theme().background)
+			.bg(cx.theme().sidebar)
 			.text_color(cx.theme().foreground)
-			.drag_over::<ExternalPaths>(move |style, _, _, _| {
-				style.bg(drop_tint).border_2().border_color(drop_border)
-			})
 			.on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| {
 				this.install(paths.paths().to_vec(), window, cx);
 			}))
-			.child(
-				h_flex()
-					.flex_1()
-					.min_h_0()
-					.child(self.sidebar(cx))
-					.child(div().flex_1().min_w_0().h_full().child(content)),
-			)
-			.child(self.tasks.clone())
+			.child(top)
+			.child(content)
+			.when(self.model.read(cx).ui.tasks_open, |this| {
+				this.child(self.tasks.clone())
+			})
+			.child(status)
+			.child(drop_highlight(cx))
 	}
 }

@@ -21,24 +21,27 @@ icon_assets!(
 		Gamepad2,
 		Image,
 		KeyRound,
-		Layers,
-		Link,
 		ListTodo,
 		Lock,
 		LockOpen,
 		Package,
 		Plus,
 		RefreshCw,
-		Search,
-		Swords,
 		Trash
 	]
 );
+
+/// Served by `AppAssets` next to the icons.
+pub const APP_ICON: &str = "sims4-mod-manager.svg";
 
 pub struct AppAssets;
 
 impl AssetSource for AppAssets {
 	fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
+		if path == APP_ICON {
+			let svg = include_bytes!("../assets/desktop/sims4-mod-manager.svg");
+			return Ok(Some(Cow::Borrowed(svg)));
+		}
 		match ExtraIcons.load(path)? {
 			Some(bytes) => Ok(Some(bytes)),
 			None => Assets.load(path),
@@ -56,24 +59,18 @@ impl AssetSource for AppAssets {
 
 #[derive(Clone, Copy)]
 pub enum AppIcon {
-	Mods,
-	Conflicts,
 	Game,
 	Download,
 	Tasks,
-	Settings,
 	Accounts,
 }
 
 impl AppIcon {
 	fn name(self) -> IconName {
 		match self {
-			Self::Mods => IconName::Package,
-			Self::Conflicts => IconName::Swords,
 			Self::Game => IconName::Gamepad2,
 			Self::Download => IconName::Download,
 			Self::Tasks => IconName::ListTodo,
-			Self::Settings => IconName::Settings,
 			Self::Accounts => IconName::KeyRound,
 		}
 	}

@@ -11,7 +11,7 @@ chrono = { version = "0.4.45", default-features = false, features = ["clock", "s
 clap = { version = "4.6.7", features = ["derive"] }
 directories = "6.0.0"
 gpui-kit = "0.10.0"
-jonny-rust-ui = { git = "https://github.com/JonnyBro/jonny-rust-ui", tag = "v0.1.6" }
+jonny-rust-ui = { git = "https://github.com/JonnyBro/jonny-rust-ui", tag = "v0.1.7" }
 rfd = "0.18.0"
 rust-i18n = "4.2.4"
 s4mm-core = { path = "../core" }

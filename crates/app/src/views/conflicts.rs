@@ -6,15 +6,32 @@ use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::{ActiveTheme, Disableable, Sizable, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
+use jonny_rust_ui::page::toolbar;
+use jonny_rust_ui::theme::Mono;
 use rust_i18n::t;
-use s4mm_core::conflicts::{Report, type_name};
+use s4mm_core::conflicts::{Overlap, Report, type_name};
 
 use crate::model::{Conflicts, Model};
-use crate::widgets::{empty_state, format_size, hint, page_header};
-use jonny_rust_ui::theme::Mono;
+use crate::ui_state::ConflictsPrefs;
+use crate::widgets::{empty_state, format_size, heading, hint};
 
 /// Overlaps past this many are counted but not drawn.
 const MAX_SHOWN: usize = 200;
+
+/// Whether an overlap is listed with these filters.
+fn shown(overlap: &Overlap, prefs: &ConflictsPrefs) -> bool {
+	(prefs.show_same || !overlap.same_size) && (prefs.show_same_folder || !overlap.same_folder)
+}
+
+/// Conflicts the last check listed, for the tab's label.
+pub fn count(model: &Model) -> usize {
+	let Conflicts::Ready(report) = &model.conflicts else {
+		return 0;
+	};
+	let prefs = &model.ui.conflicts;
+	let overlaps = report.overlaps.iter().filter(|o| shown(o, prefs)).count();
+	report.scripts.len() + report.duplicates.len() + overlaps
+}
 
 pub struct ConflictsView {
 	model: Entity<Model>,
@@ -81,7 +98,7 @@ impl ConflictsView {
 			.rounded(theme.radius)
 			.border_1()
 			.border_color(theme.border)
-			.child(div().font_weight(FontWeight::SEMIBOLD).child(title))
+			.child(heading(title))
 			.children(body)
 	}
 
@@ -89,11 +106,7 @@ impl ConflictsView {
 		v_flex()
 			.gap_1()
 			.pt_2()
-			.child(
-				div()
-					.font_weight(FontWeight::SEMIBOLD)
-					.child(format!("{title} ({count})")),
-			)
+			.child(heading(format!("{title} ({count})")))
 			.child(hint(hint_text, cx))
 	}
 
@@ -157,9 +170,7 @@ impl ConflictsView {
 		let overlaps: Vec<_> = report
 			.overlaps
 			.iter()
-			.filter(|o| {
-				(prefs.show_same || !o.same_size) && (prefs.show_same_folder || !o.same_folder)
-			})
+			.filter(|o| shown(o, &prefs))
 			.collect();
 		let hidden_same = report
 			.overlaps
@@ -231,20 +242,18 @@ impl Render for ConflictsView {
 			Conflicts::Failed(error) => empty_state(error.clone(), cx),
 			Conflicts::Ready(report) => {
 				let report = report.clone();
-				self.results(&report, cx).into_any_element()
+				self.results(&report, cx)
+					.size_full()
+					.px_5()
+					.pb_5()
+					.overflow_y_scrollbar()
+					.into_any_element()
 			}
 		};
 		v_flex()
 			.size_full()
-			.p_5()
-			.gap_4()
-			.child(page_header(
-				t!("page.conflicts").into_owned(),
-				Some(t!("conflicts.subtitle").into_owned()),
-				cx,
-			))
 			.child(
-				h_flex()
+				toolbar()
 					.gap_3()
 					.child(
 						Button::new("conflicts-check")
@@ -284,7 +293,6 @@ impl Render for ConflictsView {
 							})),
 					),
 			)
-			.child(body)
-			.overflow_y_scrollbar()
+			.child(div().flex_1().min_h_0().child(body))
 	}
 }

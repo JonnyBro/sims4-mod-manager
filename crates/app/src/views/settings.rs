@@ -157,6 +157,16 @@ impl SettingsView {
 		}
 	}
 
+	pub fn show_accounts(&mut self, cx: &mut Context<Self>) {
+		self.category = Category::Accounts;
+		cx.notify();
+	}
+
+	pub fn show_game(&mut self, cx: &mut Context<Self>) {
+		self.category = Category::Game;
+		cx.notify();
+	}
+
 	/// Saves the key as typed and asks Nexus whose it is.
 	fn check_nexus(&mut self, cx: &mut Context<Self>) {
 		let key = self.nexus_key.read(cx).value().trim().to_owned();

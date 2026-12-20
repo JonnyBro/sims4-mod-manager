@@ -4,43 +4,52 @@ use std::path::{Path, PathBuf};
 
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::InputState;
+use gpui_kit::component::scroll::Scrollbar;
 use gpui_kit::component::{ActiveTheme, Selectable, Sizable, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
+use jonny_rust_ui::badge::Tone;
 use rust_i18n::t;
 
-pub fn page_header(title: String, subtitle: Option<String>, cx: &App) -> Div {
-	v_flex()
-		.gap_1()
-		.child(
-			div()
-				.text_xl()
-				.font_weight(FontWeight::SEMIBOLD)
-				.child(title),
-		)
-		.when_some(subtitle, |this, subtitle| {
-			this.child(
-				div()
-					.text_sm()
-					.text_color(cx.theme().muted_foreground)
-					.truncate()
-					.child(subtitle),
-			)
-		})
+/// A message over a page with its own buttons, tinted by `tone`.
+pub fn notice(tone: Tone, cx: &App) -> Div {
+	let theme = cx.theme();
+	let color = tone.color(cx);
+	div()
+		.flex_shrink_0()
+		.px_3()
+		.py_2()
+		.rounded(theme.radius)
+		.border_1()
+		.border_color(color.opacity(0.5))
+		.bg(color.opacity(0.08))
+		.text_sm()
 }
 
-pub fn field(label: String, control: impl IntoElement, cx: &App) -> Div {
-	h_flex()
-		.gap_4()
-		.items_center()
-		.child(
-			div()
-				.w(px(180.))
-				.flex_shrink_0()
-				.text_color(cx.theme().muted_foreground)
-				.child(label),
-		)
-		.child(div().flex_1().min_w_0().child(control))
+/// `notice` with a text and what to do about it.
+pub fn notice_row(tone: Tone, text: String, button: Button, cx: &App) -> Div {
+	notice(tone, cx).child(
+		h_flex()
+			.gap_3()
+			.child(div().flex_1().min_w_0().child(text))
+			.child(button.flex_shrink_0().small()),
+	)
+}
+
+/// A vertical scrollbar over the right edge of a `relative` list.
+pub fn scrollbar(handle: &UniformListScrollHandle) -> Div {
+	div()
+		.absolute()
+		.top_0()
+		.right_0()
+		.bottom_0()
+		.w(Scrollbar::width())
+		.child(Scrollbar::vertical(handle).viewport_from_layout())
+}
+
+/// A title over a part of a page.
+pub fn heading(text: impl Into<SharedString>) -> Div {
+	div().font_weight(FontWeight::SEMIBOLD).child(text.into())
 }
 
 pub fn hint(text: impl Into<SharedString>, cx: &App) -> Div {
@@ -69,7 +78,8 @@ pub fn empty_state(text: impl Into<SharedString>, cx: &App) -> AnyElement {
 		.into_any_element()
 }
 
-pub fn choice(id: impl Into<ElementId>, label: impl Into<SharedString>, selected: bool) -> Button {
+/// One of many filters that wrap over several rows; `segments` can't.
+pub fn chip(id: impl Into<ElementId>, label: impl Into<SharedString>, selected: bool) -> Button {
 	Button::new(id)
 		.label(label)
 		.small()

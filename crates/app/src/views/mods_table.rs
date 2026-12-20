@@ -9,16 +9,18 @@ use gpui_kit::component::table::{Column, ColumnSort, TableDelegate, TableState};
 use gpui_kit::component::{ActiveTheme, Icon, Sizable, h_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
+use jonny_rust_ui::badge::{Badge, Tone};
+use jonny_rust_ui::theme;
 use rust_i18n::t;
 use s4mm_core::mods::Problem;
 use s4mm_core::tree::{Node, NodeId, Tree};
 
-use super::columns::{Remembered, SavedWidths};
+use super::columns::{Remembered, SavedWidths, centered};
 use crate::cli::kind_label;
 use crate::model::Model;
 use crate::widgets::{self, format_date, format_size};
 
-pub const ROW_HEIGHT: f32 = 36.;
+pub const ROW_HEIGHT: f32 = 34.;
 const PREVIEW_SIZE: f32 = 28.;
 const INDENT: f32 = 18.;
 
@@ -294,74 +296,8 @@ impl ModsTable {
 	}
 }
 
-impl Remembered for ModsTable {
-	const KEY: &'static str = "mods-folder";
-
-	fn widths_mut(&mut self) -> &mut SavedWidths {
-		&mut self.widths
-	}
-}
-
-impl TableDelegate for ModsTable {
-	fn columns_count(&self, _: &App) -> usize {
-		8
-	}
-
-	fn rows_count(&self, _: &App) -> usize {
-		self.rows.len()
-	}
-
-	fn column(&self, col_ix: usize, _: &App) -> Column {
-		let column = match col_ix {
-			PREVIEW => Column::new("preview", "").width(px(48.)).resizable(false),
-			NAME => Column::new("name", t!("mods.col_name"))
-				.width(px(360.))
-				.min_width(px(160.))
-				.sortable(),
-			OWNER => Column::new("owner", t!("mods.col_owner"))
-				.width(px(180.))
-				.sortable(),
-			KIND => Column::new("kind", t!("mods.col_kind"))
-				.width(px(140.))
-				.sortable(),
-			FILES => Column::new("files", t!("mods.col_files"))
-				.width(px(70.))
-				.text_right()
-				.sortable(),
-			SIZE => Column::new("size", t!("mods.col_size"))
-				.width(px(90.))
-				.text_right()
-				.sortable(),
-			MODIFIED => Column::new("modified", t!("mods.col_modified"))
-				.width(px(110.))
-				.sortable(),
-			_ => Column::new("problems", t!("mods.col_problems"))
-				.width(px(90.))
-				.text_right()
-				.sortable(),
-		};
-		self.widths.apply(col_ix, column)
-	}
-
-	fn perform_sort(
-		&mut self,
-		col_ix: usize,
-		sort: ColumnSort,
-		_: &mut Window,
-		cx: &mut Context<TableState<Self>>,
-	) {
-		self.sort = Some((col_ix, sort));
-		self.flatten();
-		cx.notify();
-	}
-
-	fn render_td(
-		&mut self,
-		row_ix: usize,
-		col_ix: usize,
-		_: &mut Window,
-		cx: &mut Context<TableState<Self>>,
-	) -> impl IntoElement {
+impl ModsTable {
+	fn cell(&self, row_ix: usize, col_ix: usize, cx: &mut Context<TableState<Self>>) -> AnyElement {
 		let theme = cx.theme().clone();
 		let Some(row) = self.rows.get(row_ix) else {
 			return div().into_any_element();
@@ -374,7 +310,8 @@ impl TableDelegate for ModsTable {
 		match col_ix {
 			// Real previews come from the packages later; until then files get the same box.
 			PREVIEW if !node.is_folder() => div()
-				.size(px(PREVIEW_SIZE))
+				// The column has a fixed width, so the box only shrinks.
+				.size(px(PREVIEW_SIZE * theme::scale(cx).min(1.)))
 				.flex_shrink_0()
 				.rounded(theme.radius)
 				.bg(theme.muted)
@@ -452,16 +389,7 @@ impl TableDelegate for ModsTable {
 						} else {
 							t!("mods.tag_some_off", n = node.disabled).into_owned()
 						};
-						this.child(
-							div()
-								.flex_shrink_0()
-								.px_1p5()
-								.rounded(theme.radius)
-								.bg(theme.muted)
-								.text_xs()
-								.text_color(muted)
-								.child(tag),
-						)
+						this.child(Badge::new(Tone::Muted, tag).hollow())
 					})
 					.into_any_element()
 			}
@@ -491,6 +419,78 @@ impl TableDelegate for ModsTable {
 				.into_any_element(),
 			_ => div().into_any_element(),
 		}
+	}
+}
+
+impl Remembered for ModsTable {
+	const KEY: &'static str = "mods-folder";
+
+	fn widths_mut(&mut self) -> &mut SavedWidths {
+		&mut self.widths
+	}
+}
+
+impl TableDelegate for ModsTable {
+	fn columns_count(&self, _: &App) -> usize {
+		8
+	}
+
+	fn rows_count(&self, _: &App) -> usize {
+		self.rows.len()
+	}
+
+	fn column(&self, col_ix: usize, _: &App) -> Column {
+		let column = match col_ix {
+			PREVIEW => Column::new("preview", "").width(px(48.)).resizable(false),
+			NAME => Column::new("name", t!("mods.col_name"))
+				.width(px(360.))
+				.min_width(px(160.))
+				.sortable(),
+			OWNER => Column::new("owner", t!("mods.col_owner"))
+				.width(px(180.))
+				.sortable(),
+			KIND => Column::new("kind", t!("mods.col_kind"))
+				.width(px(140.))
+				.sortable(),
+			FILES => Column::new("files", t!("mods.col_files"))
+				.width(px(70.))
+				.text_right()
+				.sortable(),
+			SIZE => Column::new("size", t!("mods.col_size"))
+				.width(px(90.))
+				.text_right()
+				.sortable(),
+			MODIFIED => Column::new("modified", t!("mods.col_modified"))
+				.width(px(110.))
+				.sortable(),
+			_ => Column::new("problems", t!("mods.col_problems"))
+				.width(px(90.))
+				.text_right()
+				.sortable(),
+		};
+		self.widths.apply(col_ix, column)
+	}
+
+	fn perform_sort(
+		&mut self,
+		col_ix: usize,
+		sort: ColumnSort,
+		_: &mut Window,
+		cx: &mut Context<TableState<Self>>,
+	) {
+		self.sort = Some((col_ix, sort));
+		self.flatten();
+		cx.notify();
+	}
+
+	fn render_td(
+		&mut self,
+		row_ix: usize,
+		col_ix: usize,
+		_: &mut Window,
+		cx: &mut Context<TableState<Self>>,
+	) -> impl IntoElement {
+		centered(self.cell(row_ix, col_ix, cx))
 	}
 
 	fn context_menu(

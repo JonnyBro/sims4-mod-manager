@@ -8,6 +8,8 @@ use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::{ActiveTheme, Disableable, Icon, IconName, Sizable, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
+use jonny_rust_ui::badge::{Badge, Tone};
+use jonny_rust_ui::settings::segments;
 use rust_i18n::t;
 use s4mm_core::Event;
 use s4mm_core::curseforge::{
@@ -16,7 +18,8 @@ use s4mm_core::curseforge::{
 use s4mm_core::engine::RequestId;
 
 use crate::model::{EngineEvent, Model, SiteMod};
-use crate::widgets::{self, empty_state, format_size, hint, page_header};
+use crate::shell::MenuAction;
+use crate::widgets::{self, format_size, heading, hint, notice};
 
 const LOGO_SIZE: f32 = 56.;
 
@@ -446,7 +449,6 @@ impl CurseForgeView {
 		if awaiting.is_empty() {
 			return None;
 		}
-		let theme = cx.theme().clone();
 		let dir = self
 			.model
 			.read(cx)
@@ -455,19 +457,11 @@ impl CurseForgeView {
 			.map(|d| d.display().to_string())
 			.unwrap_or_default();
 		Some(
-			v_flex()
+			notice(Tone::Accent, cx)
+				.flex()
+				.flex_col()
 				.gap_1()
-				.px_3()
-				.py_2()
-				.rounded(theme.radius)
-				.border_1()
-				.border_color(theme.primary.opacity(0.5))
-				.bg(theme.primary.opacity(0.08))
-				.child(
-					div()
-						.font_weight(FontWeight::SEMIBOLD)
-						.child(t!("cf.awaiting", n = awaiting.len()).into_owned()),
-				)
+				.child(heading(t!("cf.awaiting", n = awaiting.len()).into_owned()))
 				.child(hint(t!("cf.awaiting_hint", dir = dir), cx))
 				.children(awaiting.iter().enumerate().map(|(ix, item)| {
 					let page = item.page.clone();
@@ -595,16 +589,10 @@ impl CurseForgeView {
 									.child(item.name.clone()),
 							)
 							.when(record.is_some(), |this| {
-								this.child(
-									div()
-										.flex_shrink_0()
-										.px_1p5()
-										.rounded(theme.radius)
-										.bg(theme.muted)
-										.text_xs()
-										.text_color(theme.muted_foreground)
-										.child(t!("cf.installed_tag").into_owned()),
-								)
+								this.child(Badge::new(
+									Tone::Success,
+									t!("cf.installed_tag").into_owned(),
+								))
 							}),
 					)
 					.child(
@@ -833,10 +821,10 @@ impl CurseForgeView {
 		if !needs.is_empty() {
 			let mut list = v_flex().gap_1();
 			for (ix, (dependency, needed)) in needs.iter().enumerate() {
-				let (tag, color) = match dependency.relation_type {
-					Dependency::REQUIRED => (t!("cf.dep_required"), theme.primary),
-					Dependency::OPTIONAL => (t!("cf.dep_optional"), theme.muted_foreground),
-					_ => (t!("cf.dep_incompatible"), theme.danger),
+				let (tag, tone) = match dependency.relation_type {
+					Dependency::REQUIRED => (t!("cf.dep_required"), Tone::Accent),
+					Dependency::OPTIONAL => (t!("cf.dep_optional"), Tone::Muted),
+					_ => (t!("cf.dep_incompatible"), Tone::Danger),
 				};
 				let here = installed.contains(&needed.id);
 				let (open_id, open_name) = (needed.id, needed.name.clone());
@@ -857,20 +845,13 @@ impl CurseForgeView {
 								}))
 								.child(needed.name.clone()),
 						)
-						.child(
-							div()
-								.flex_shrink_0()
-								.text_color(color)
-								.child(tag.into_owned()),
-						)
+						.child(Badge::new(tone, tag.into_owned()))
 						.map(|this| {
 							if here {
-								this.child(
-									div()
-										.flex_shrink_0()
-										.text_color(theme.success)
-										.child(t!("cf.installed_tag").into_owned()),
-								)
+								this.child(Badge::new(
+									Tone::Success,
+									t!("cf.installed_tag").into_owned(),
+								))
 							} else if dependency.relation_type == Dependency::INCOMPATIBLE {
 								this
 							} else {
@@ -953,16 +934,6 @@ impl CurseForgeView {
 		cx: &mut Context<Self>,
 	) -> AnyElement {
 		let theme = cx.theme().clone();
-		let tag = |text: String, color: Hsla| {
-			div()
-				.flex_shrink_0()
-				.px_1p5()
-				.rounded(theme.radius)
-				.bg(color.opacity(0.12))
-				.text_xs()
-				.text_color(color)
-				.child(text)
-		};
 		let date = file.file_date.get(..10).unwrap_or_default().to_owned();
 		let here = record.is_some_and(|r| r.file_id == file.id);
 		let (mod_id, file_id) = (item.id, file.id);
@@ -1004,21 +975,24 @@ impl CurseForgeView {
 						),
 				)
 				.when(file.id == item.main_file_id, |this| {
-					this.child(tag(t!("cf.main_file").into_owned(), theme.primary))
+					this.child(Badge::new(Tone::Accent, t!("cf.main_file").into_owned()))
 				})
 				.when(file.release_type == 2, |this| {
-					this.child(tag(t!("cf.beta").into_owned(), theme.warning))
+					this.child(Badge::new(Tone::Warning, t!("cf.beta").into_owned()))
 				})
 				.when(file.release_type == 3, |this| {
-					this.child(tag(t!("cf.alpha").into_owned(), theme.danger))
+					this.child(Badge::new(Tone::Danger, t!("cf.alpha").into_owned()))
 				})
 				.when(here, |this| {
-					this.child(tag(t!("cf.installed_tag").into_owned(), theme.success))
+					this.child(Badge::new(
+						Tone::Success,
+						t!("cf.installed_tag").into_owned(),
+					))
 				})
 				.child(
 					div()
 						.flex_shrink_0()
-						.w(px(90.))
+						.w(rems(5.5))
 						.text_right()
 						.text_sm()
 						.text_color(theme.muted_foreground)
@@ -1027,7 +1001,7 @@ impl CurseForgeView {
 				.child(
 					div()
 						.flex_shrink_0()
-						.w(px(90.))
+						.w(rems(5.5))
 						.text_sm()
 						.text_color(theme.muted_foreground)
 						.child(date),
@@ -1350,14 +1324,7 @@ impl CurseForgeView {
 									.truncate()
 									.child(name.clone()),
 							)
-							.child(
-								div()
-									.px_1p5()
-									.rounded(theme.radius)
-									.bg(theme.muted)
-									.text_xs()
-									.child(t!("cf.author_tag").into_owned()),
-							),
+							.child(Badge::new(Tone::Neutral, t!("cf.author_tag").into_owned())),
 					)
 					.child(stats),
 			)
@@ -1388,7 +1355,7 @@ impl CurseForgeView {
 				.map_or_else(|| id.to_string(), |c| c.name.clone())
 		};
 		let mut chips = h_flex().gap_1().flex_wrap().child(
-			widgets::choice(
+			widgets::chip(
 				"cf-class-all",
 				t!("cf.author_all", n = mods.len()),
 				class.is_none(),
@@ -1398,7 +1365,7 @@ impl CurseForgeView {
 		for (ix, (id, n)) in counts.iter().enumerate() {
 			let id = *id;
 			chips = chips.child(
-				widgets::choice(
+				widgets::chip(
 					("cf-class", ix),
 					format!("{} ({n})", class_name(id)),
 					class == Some(id),
@@ -1427,7 +1394,7 @@ impl CurseForgeView {
 		for (ix, (c, n)) in inner.iter().enumerate() {
 			let id = c.id;
 			sub = sub.child(
-				widgets::choice(
+				widgets::chip(
 					("cf-cat", ix),
 					format!("{} ({n})", c.name),
 					category == Some(id),
@@ -1556,7 +1523,14 @@ impl CurseForgeView {
 		let toolbar =
 			h_flex()
 				.gap_2()
-				.child(div().w(px(320.)).child(Input::new(&self.query).small()))
+				.flex_wrap()
+				.child(
+					div()
+						.flex_1()
+						.min_w(rems(12.))
+						.max_w(rems(22.))
+						.child(Input::new(&self.query).small()),
+				)
 				.child(
 					Button::new("cf-go")
 						.label(t!("cf.find"))
@@ -1936,47 +1910,43 @@ fn compact(n: f64) -> String {
 
 impl Render for CurseForgeView {
 	fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-		let header = page_header(
-			"CurseForge".into(),
-			Some(t!("cf.subtitle").into_owned()),
-			cx,
-		);
 		if self.key(cx).is_none() {
 			return v_flex()
 				.size_full()
+				.items_center()
+				.justify_center()
+				.gap_3()
 				.p_5()
-				.gap_4()
-				.child(header)
-				.child(empty_state(t!("cf.no_key"), cx))
+				.child(hint(t!("cf.no_key"), cx).w_full().text_center())
+				.child(
+					Button::new("cf-add-key")
+						.label(t!("cf.add_key"))
+						.small()
+						.outline()
+						.on_click(|_, window, cx| {
+							window.dispatch_action(Box::new(MenuAction::Accounts), cx)
+						}),
+				)
 				.into_any_element();
 		}
 		let installed = self.model.read(cx).site_mods().len();
-		let tabs = h_flex()
-			.gap_1()
-			.child(
-				widgets::choice(
-					"cf-tab-search",
-					t!("cf.tab_search"),
-					self.tab == Tab::Search,
-				)
-				.on_click(cx.listener(|this, _, _, cx| {
-					this.tab = Tab::Search;
+		let view = cx.entity().downgrade();
+		let labels: Vec<SharedString> = vec![
+			t!("cf.tab_search").into_owned().into(),
+			t!("cf.tab_installed", n = installed).into_owned().into(),
+		];
+		let tabs = segments(
+			"cf-tabs",
+			labels,
+			usize::from(self.tab == Tab::Installed),
+			move |ix, _, cx| {
+				let _ = view.update(cx, |this, cx| {
+					this.tab = if ix == 0 { Tab::Search } else { Tab::Installed };
 					this.stack.clear();
 					cx.notify();
-				})),
-			)
-			.child(
-				widgets::choice(
-					"cf-tab-installed",
-					t!("cf.tab_installed", n = installed),
-					self.tab == Tab::Installed,
-				)
-				.on_click(cx.listener(|this, _, _, cx| {
-					this.tab = Tab::Installed;
-					this.stack.clear();
-					cx.notify();
-				})),
-			);
+				});
+			},
+		);
 		let body = match (self.stack.last(), self.tab) {
 			(Some(Screen::Mod(_)), _) => self.mod_page(cx),
 			(Some(Screen::Author(_)), _) => self.author_page(cx),
@@ -1985,9 +1955,9 @@ impl Render for CurseForgeView {
 		};
 		v_flex()
 			.size_full()
-			.p_5()
-			.gap_4()
-			.child(header)
+			.px_5()
+			.pb_4()
+			.gap_3()
 			.child(tabs)
 			.children(self.awaiting(cx))
 			.children(self.viewer(window, cx))

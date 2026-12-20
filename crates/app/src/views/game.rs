@@ -1,18 +1,21 @@
+//! The game itself: its mod switches, cache and error reports.
+
 use std::path::PathBuf;
 
 use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::dialog::DialogFooter;
 use gpui_kit::component::scroll::ScrollableElement;
-use gpui_kit::component::{ActiveTheme, Disableable, Sizable, WindowExt, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme, Disableable, Sizable, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
+use jonny_rust_ui::badge::{Badge, Tone};
+use jonny_rust_ui::settings::{Setting, setting_group};
+use jonny_rust_ui::theme::Mono;
 use rust_i18n::t;
 use s4mm_core::maintenance::{Action, Report};
 use s4mm_core::mods::ModList;
 
 use crate::model::{Model, Mods};
-use crate::widgets::{empty_state, field, format_size, hint, page_header};
-use jonny_rust_ui::theme::Mono;
+use crate::widgets::{self, format_size, heading, hint, notice};
 
 /// Lines of a report shown before Copy is needed for the rest.
 const REPORT_LINES: usize = 12;
@@ -37,57 +40,20 @@ impl GameView {
 		}
 	}
 
-	/// Script files that are on (`enabled`) or off, for the patch buttons.
-	fn scripts(&self, enabled: bool, cx: &App) -> Vec<PathBuf> {
-		self.list(cx)
-			.map(|list| {
-				list.mods
-					.iter()
-					.flat_map(|m| &m.files)
-					.filter(|f| f.is_script() && f.enabled == enabled)
-					.map(|f| f.path.clone())
-					.collect()
-			})
-			.unwrap_or_default()
-	}
-
-	fn section(title: String) -> Div {
-		div().pt_2().font_weight(FontWeight::SEMIBOLD).child(title)
-	}
-
-	fn warning(text: String, cx: &App) -> Div {
-		let theme = cx.theme();
-		div()
-			.px_3()
-			.py_2()
-			.rounded(theme.radius)
-			.border_1()
-			.border_color(theme.warning.opacity(0.5))
-			.bg(theme.warning.opacity(0.08))
-			.text_sm()
-			.child(text)
-	}
-
 	fn update_banner(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
 		let model = self.model.read(cx);
 		let from = model.updated_from.clone()?;
 		let to = model.game.as_ref()?.version.clone()?;
-		let scripts_on = self.scripts(true, cx);
-		let theme = cx.theme().clone();
+		let scripts_on = model.scripts(true);
 		Some(
-			v_flex()
+			notice(Tone::Accent, cx)
+				.flex()
+				.flex_col()
 				.gap_2()
-				.p_3()
-				.rounded(theme.radius)
-				.border_1()
-				.border_color(theme.primary.opacity(0.5))
-				.bg(theme.primary.opacity(0.08))
-				.child(
-					div()
-						.font_weight(FontWeight::SEMIBOLD)
-						.child(t!("game.updated", from = from, to = to).into_owned()),
-				)
-				.child(div().text_sm().child(t!("game.updated_hint").into_owned()))
+				.child(heading(
+					t!("game.updated", from = from, to = to).into_owned(),
+				))
+				.child(t!("game.updated_hint").into_owned())
 				.child(
 					h_flex()
 						.gap_2()
@@ -119,120 +85,125 @@ impl GameView {
 		)
 	}
 
-	fn switches(&self, cx: &mut Context<Self>) -> Div {
-		let model = self.model.read(cx);
-		let Some(state) = model.game_state.clone() else {
-			return div().child(hint(t!("game.reading"), cx));
+	fn about(&self, cx: &mut Context<Self>) -> Div {
+		let Some(game) = self.model.read(cx).game.clone() else {
+			return div();
 		};
-		let on_off = |value: Option<bool>| match value {
-			Some(true) => t!("game.on").into_owned(),
-			Some(false) => t!("game.off").into_owned(),
-			None => t!("game.unknown").into_owned(),
-		};
-		let mods_on = state.options.mods_enabled.unwrap_or(true);
-		let running = state.running;
-		v_flex()
-			.gap_3()
-			.when(running, |this| {
-				this.child(Self::warning(t!("game.running").into_owned(), cx))
-			})
-			.child(field(
-				t!("game.custom_content").into_owned(),
-				h_flex()
-					.gap_3()
-					.child(on_off(state.options.mods_enabled))
-					.child(
-						Button::new("mods-switch")
-							.label(if mods_on {
-								t!("game.turn_off")
-							} else {
-								t!("game.turn_on")
-							})
-							.small()
-							.outline()
-							.disabled(running)
-							.on_click(cx.listener(move |this, _, _, cx| {
-								this.model
-									.update(cx, |m, _| m.game_action(Action::SetMods(!mods_on)));
-							})),
-					),
-				cx,
-			))
-			.child(field(
-				t!("game.script_mods").into_owned(),
-				div().child(on_off(state.options.scripts_enabled)),
-				cx,
-			))
-			.child(hint(t!("game.switches_hint"), cx))
-	}
-
-	fn patch_tools(&self, cx: &mut Context<Self>) -> Div {
-		let on = self.scripts(true, cx);
-		let off = self.scripts(false, cx);
-		v_flex()
-			.gap_2()
-			.child(
+		let folder = game.user_dir.clone();
+		let mut rows = Vec::new();
+		if let Some(version) = &game.version {
+			rows.push(Setting::new(t!("details.version"), version.clone()).into_any_element());
+		}
+		rows.push(
+			Setting::new(
+				t!("game.folder"),
 				h_flex()
 					.gap_2()
 					.child(
-						Button::new("scripts-off")
-							.label(t!("game.scripts_off", n = on.len()))
-							.small()
-							.outline()
-							.disabled(on.is_empty())
-							.on_click(cx.listener(move |this, _, _, cx| {
-								let files = on.clone();
-								this.model.update(cx, |m, _| m.set_enabled(files, false));
-							})),
+						div()
+							.flex_1()
+							.min_w_0()
+							.truncate()
+							.text_sm()
+							.mono(cx)
+							.child(crate::shell::location(&game)),
 					)
 					.child(
-						Button::new("scripts-on")
-							.label(t!("game.scripts_on", n = off.len()))
+						Button::new("game-folder")
+							.label(t!("mods.menu_open_folder"))
 							.small()
 							.outline()
-							.disabled(off.is_empty())
-							.on_click(cx.listener(move |this, _, _, cx| {
-								let files = off.clone();
-								this.model.update(cx, |m, _| m.set_enabled(files, true));
-							})),
+							.on_click(move |_, _, _| widgets::open_with_desktop(&folder)),
 					),
 			)
+			.into_any_element(),
+		);
+		setting_group(None, rows)
+	}
+
+	fn switches(&self, cx: &mut Context<Self>) -> Div {
+		let Some(state) = self.model.read(cx).game_state.clone() else {
+			return div().child(hint(t!("game.reading"), cx));
+		};
+		let badge = |value: Option<bool>| match value {
+			Some(true) => Badge::new(Tone::Success, t!("game.on").into_owned()),
+			Some(false) => Badge::new(Tone::Danger, t!("game.off").into_owned()),
+			None => Badge::new(Tone::Muted, t!("game.unknown").into_owned()).hollow(),
+		};
+		let mods_on = state.options.mods_enabled.unwrap_or(true);
+		let running = state.running;
+		let content = h_flex()
+			.gap_3()
+			.child(badge(state.options.mods_enabled))
+			.child(
+				Button::new("mods-switch")
+					.label(if mods_on {
+						t!("game.turn_off")
+					} else {
+						t!("game.turn_on")
+					})
+					.small()
+					.outline()
+					.disabled(running)
+					.on_click(cx.listener(move |this, _, _, cx| {
+						this.model
+							.update(cx, |m, _| m.game_action(Action::SetMods(!mods_on)));
+					})),
+			);
+		let mut rows = Vec::new();
+		if running {
+			rows.push(
+				notice(Tone::Warning, cx)
+					.child(t!("game.running").into_owned())
+					.into_any_element(),
+			);
+		}
+		rows.push(Setting::new(t!("game.custom_content"), content).into_any_element());
+		rows.push(
+			Setting::new(t!("game.script_mods"), badge(state.options.scripts_enabled))
+				.hint(t!("game.switches_hint"))
+				.into_any_element(),
+		);
+		setting_group(Some(t!("game.settings").into_owned().into()), rows)
+	}
+
+	fn patch_tools(&self, cx: &mut Context<Self>) -> Div {
+		let model = self.model.read(cx);
+		let (on, off) = (model.scripts(true), model.scripts(false));
+		let buttons = h_flex()
+			.gap_2()
+			.flex_wrap()
+			.child(
+				Button::new("scripts-off")
+					.label(t!("game.scripts_off", n = on.len()))
+					.small()
+					.outline()
+					.disabled(on.is_empty())
+					.on_click(cx.listener(move |this, _, _, cx| {
+						let files = on.clone();
+						this.model.update(cx, |m, _| m.set_enabled(files, false));
+					})),
+			)
+			.child(
+				Button::new("scripts-on")
+					.label(t!("game.scripts_on", n = off.len()))
+					.small()
+					.outline()
+					.disabled(off.is_empty())
+					.on_click(cx.listener(move |this, _, _, cx| {
+						let files = off.clone();
+						this.model.update(cx, |m, _| m.set_enabled(files, true));
+					})),
+			);
+		v_flex()
+			.gap_2()
+			.child(heading(t!("game.patch").into_owned()))
+			.child(buttons)
 			.child(hint(t!("game.patch_hint"), cx))
 	}
 
-	fn confirm_clear(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-		let model = self.model.clone();
-		window.open_dialog(cx, move |dialog, _, _| {
-			let model = model.clone();
-			dialog
-				.title(t!("game.clear_title").into_owned())
-				.w(px(440.))
-				.child(t!("game.clear_text").into_owned())
-				.footer(
-					DialogFooter::new()
-						.child(
-							Button::new("clear-cancel")
-								.label(t!("common.cancel"))
-								.outline()
-								.on_click(|_, window, cx| window.close_dialog(cx)),
-						)
-						.child(
-							Button::new("clear-ok")
-								.label(t!("game.clear"))
-								.danger()
-								.on_click(move |_, window, cx| {
-									model.update(cx, |m, _| m.game_action(Action::ClearCache));
-									window.close_dialog(cx);
-								}),
-						),
-				)
-		});
-	}
-
-	fn cache(&self, cx: &mut Context<Self>) -> Div {
-		let Some(state) = self.model.read(cx).game_state.clone() else {
-			return div();
-		};
+	fn cache(&self, cx: &mut Context<Self>) -> Option<Div> {
+		let state = self.model.read(cx).game_state.clone()?;
 		let total: u64 = state.caches.iter().map(|c| c.size).sum();
 		let names = state
 			.caches
@@ -240,37 +211,39 @@ impl GameView {
 			.map(|c| format!("{} ({})", c.name, format_size(c.size)))
 			.collect::<Vec<_>>()
 			.join(", ");
-		v_flex()
-			.gap_2()
-			.child(
-				h_flex()
-					.gap_3()
-					.child(if state.caches.is_empty() {
-						t!("game.cache_empty").into_owned()
-					} else {
-						t!("game.cache_total", size = format_size(total)).into_owned()
-					})
-					.child(
-						Button::new("clear-cache")
-							.label(t!("game.clear"))
-							.small()
-							.outline()
-							.disabled(state.caches.is_empty() || state.running)
-							.on_click(
-								cx.listener(|this, _, window, cx| this.confirm_clear(window, cx)),
-							),
-					),
-			)
-			.when(!names.is_empty(), |this| {
-				this.child(
-					div()
-						.text_sm()
-						.mono(cx)
-						.text_color(cx.theme().muted_foreground)
-						.child(names),
+		let model = self.model.clone();
+		Some(
+			v_flex()
+				.gap_2()
+				.child(heading(t!("game.cache").into_owned()))
+				.child(
+					h_flex()
+						.gap_3()
+						.child(if state.caches.is_empty() {
+							t!("game.cache_empty").into_owned()
+						} else {
+							t!("game.cache_total", size = format_size(total)).into_owned()
+						})
+						.child(
+							Button::new("clear-cache")
+								.label(t!("game.clear"))
+								.small()
+								.outline()
+								.disabled(state.caches.is_empty() || state.running)
+								.on_click(move |_, window, cx| confirm_clear(&model, window, cx)),
+						),
 				)
-			})
-			.child(hint(t!("game.cache_hint"), cx))
+				.when(!names.is_empty(), |this| {
+					this.child(
+						div()
+							.text_sm()
+							.mono(cx)
+							.text_color(cx.theme().muted_foreground)
+							.child(names),
+					)
+				})
+				.child(hint(t!("game.cache_hint"), cx)),
+		)
 	}
 
 	fn report(&self, ix: usize, report: &Report, cx: &mut Context<Self>) -> AnyElement {
@@ -308,35 +281,21 @@ impl GameView {
 			.child(
 				h_flex()
 					.gap_2()
+					.child(heading(title.into_owned()).flex_shrink_0())
 					.child(
 						div()
-							.font_weight(FontWeight::SEMIBOLD)
-							.child(title.into_owned()),
-					)
-					.child(
-						div()
+							.flex_1()
+							.min_w_0()
+							.truncate()
 							.text_sm()
 							.text_color(theme.muted_foreground)
 							.child(format!("{}, {}", report.created, report.file)),
 					)
 					.when(old, |this| {
-						this.child(
-							div()
-								.px_1p5()
-								.rounded(theme.radius)
-								.bg(theme.muted)
-								.text_xs()
-								.text_color(theme.muted_foreground)
-								.child(
-									t!(
-										"game.report_old",
-										version = report.game_version.clone().unwrap_or_default()
-									)
-									.into_owned(),
-								),
-						)
+						let version = report.game_version.clone().unwrap_or_default();
+						let text = t!("game.report_old", version = version).into_owned();
+						this.child(Badge::new(Tone::Muted, text).hollow())
 					})
-					.child(div().flex_1())
 					.child(
 						Button::new(("report-copy", ix))
 							.label(t!("game.copy"))
@@ -402,10 +361,14 @@ impl GameView {
 			.map(|s| s.reports.clone())
 			.unwrap_or_default();
 		if reports.is_empty() {
-			return div().child(hint(t!("game.no_reports"), cx));
+			return v_flex()
+				.gap_2()
+				.child(heading(t!("game.reports").into_owned()))
+				.child(hint(t!("game.no_reports"), cx));
 		}
 		v_flex()
 			.gap_3()
+			.child(heading(t!("game.reports").into_owned()))
 			.child(hint(t!("game.reports_hint"), cx))
 			.children(
 				reports
@@ -416,57 +379,33 @@ impl GameView {
 	}
 }
 
+/// The cache is deleted for good, so it asks first.
+pub fn confirm_clear(model: &Entity<Model>, window: &mut Window, cx: &mut App) {
+	let model = model.clone();
+	widgets::confirm(
+		t!("game.clear_title").into_owned(),
+		t!("game.clear_text").into_owned(),
+		t!("game.clear").into_owned(),
+		true,
+		move |cx| model.update(cx, |m, _| m.game_action(Action::ClearCache)),
+		window,
+		cx,
+	);
+}
+
 impl Render for GameView {
-	fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-		let model = self.model.read(cx);
-		let Some(game) = model.game.clone() else {
-			let text = if model.games_loaded {
-				t!("mods.no_game")
-			} else {
-				t!("game.loading")
-			};
-			return v_flex()
-				.size_full()
-				.p_5()
-				.child(page_header(t!("page.game").into_owned(), None, cx))
-				.child(empty_state(text, cx))
-				.into_any_element();
-		};
-		let subtitle = match &game.version {
-			Some(version) => t!("game.version", version = version).into_owned(),
-			None => game.user_dir.display().to_string(),
-		};
+	fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
 		v_flex()
 			.size_full()
-			.p_5()
-			.gap_4()
-			.child(
-				h_flex()
-					.child(div().flex_1().child(page_header(
-						t!("page.game").into_owned(),
-						Some(subtitle),
-						cx,
-					)))
-					.child(
-						Button::new("game-refresh")
-							.label(t!("mods.refresh"))
-							.small()
-							.outline()
-							.on_click(cx.listener(|this, _, _, cx| {
-								this.model.update(cx, |m, _| m.game_action(Action::Read));
-							})),
-					),
-			)
+			.px_5()
+			.pb_5()
+			.gap_6()
 			.children(self.update_banner(cx))
-			.child(Self::section(t!("game.settings").into_owned()))
+			.child(self.about(cx))
 			.child(self.switches(cx))
-			.child(Self::section(t!("game.patch").into_owned()))
 			.child(self.patch_tools(cx))
-			.child(Self::section(t!("game.cache").into_owned()))
-			.child(self.cache(cx))
-			.child(Self::section(t!("game.reports").into_owned()))
+			.children(self.cache(cx))
 			.child(self.reports(cx))
 			.overflow_y_scrollbar()
-			.into_any_element()
 	}
 }

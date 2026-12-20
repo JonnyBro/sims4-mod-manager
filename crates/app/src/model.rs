@@ -15,7 +15,7 @@ use s4mm_core::mods::ModList;
 use s4mm_core::profiles::{Action, GameProfiles};
 use s4mm_core::{AppPaths, Command, Engine, Event, Game, Games, Settings};
 
-use crate::ui_state::UiState;
+use crate::ui_state::{SideTab, UiState};
 
 const MAX_LOG_LINES: usize = 50_000;
 
@@ -394,11 +394,30 @@ impl Model {
 		}
 	}
 
-	/// Picks a mod in the list; `show` also opens it in the side panel.
-	pub fn select_mod(&mut self, id: Option<String>, show: bool, cx: &mut Context<Self>) {
-		if show && id.is_some() && !self.ui.mods.mod_tab {
-			self.ui.mods.mod_tab = true;
+	/// The tab on the right; without a library there is no mod to show.
+	pub fn side_tab(&self) -> SideTab {
+		match self.ui.side_tab() {
+			SideTab::Mod if self.library_loaded && self.library.is_none() => SideTab::Folder,
+			tab => tab,
+		}
+	}
+
+	pub fn show_tab(&mut self, tab: SideTab, cx: &mut Context<Self>) {
+		// The game may have run since the tab was last shown.
+		if tab == SideTab::Game && self.side_tab() != tab {
+			self.game_action(GameAction::Read);
+		}
+		if self.ui.side_tab() != tab {
+			self.ui.set_side_tab(tab);
 			self.save_ui();
+		}
+		cx.notify();
+	}
+
+	/// Picks a mod in the list; `show` also opens its tab.
+	pub fn select_mod(&mut self, id: Option<String>, show: bool, cx: &mut Context<Self>) {
+		if show && id.is_some() {
+			self.show_tab(SideTab::Mod, cx);
 		}
 		self.selected_mod = id;
 		cx.notify();
@@ -443,6 +462,32 @@ impl Model {
 				user_dir: game.user_dir.clone(),
 				action,
 			});
+		}
+	}
+
+	/// Script files that are on (`enabled`) or off.
+	pub fn scripts(&self, enabled: bool) -> Vec<PathBuf> {
+		let Mods::Ready(list) = &self.mods else {
+			return Vec::new();
+		};
+		list.mods
+			.iter()
+			.flat_map(|m| &m.files)
+			.filter(|f| f.is_script() && f.enabled == enabled)
+			.map(|f| f.path.clone())
+			.collect()
+	}
+
+	/// Names of the profiles and the one in use. The library keeps its own; without one
+	/// the rename-based ones apply.
+	pub fn profile_names(&self) -> Option<(Vec<String>, String)> {
+		match (&self.library, &self.profiles) {
+			(Some(library), _) => Some((library.profiles.clone(), library.active_profile.clone())),
+			(None, Some(profiles)) => Some((
+				profiles.profiles.keys().cloned().collect(),
+				profiles.active.clone(),
+			)),
+			(None, None) => None,
 		}
 	}
 
