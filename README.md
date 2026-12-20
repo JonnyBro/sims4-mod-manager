@@ -11,15 +11,15 @@ Native Linux mod manager for The Sims 4. Works with the game under Proton.
 - Without a library, turns mods off and on by adding or removing `.disabled`, moves files that sit too deep, sends files to the trash and restores Resource.cfg.
 - Profiles: named sets of turned-off mods for each game.
 - CurseForge: search, install in one click, and update checks for mods installed from there. When the author allows downloads only on the website, the browser opens the file's page and the manager installs the file once it shows up in the downloads folder with the right checksum, the same way Prism Launcher handles it. Library mods can be found on CurseForge by their files' fingerprints, which also tells the installed version. Needs an API key: built in with `S4MM_CURSEFORGE_KEY` at build time, or entered in the settings.
-- The Conflicts page: two versions of one script mod, identical files, and packages that replace the same resources.
-- The Game page: the mods switches from Options.ini, turning all script mods off or on after an update, clearing the cache, and the game's last error reports with the mods named in them.
+- The Conflicts tab: two versions of one script mod, identical files, and packages that replace the same resources.
+- The Game tab: the mods switches from Options.ini, turning all script mods off or on after an update, clearing the cache, and the game's last error reports with the mods named in them.
 
 ## Installing
 
 Unpack `sims4-mod-manager-vX.Y.Z-linux-x86_64.tar.gz` (or `-linux-aarch64` on ARM) from the releases page into a folder you own, such as `~/Apps/sims4-mod-manager`. Settings > Application > Add to Menu adds the app to the application menu.
 
 The app checks GitHub for updates at start (this can be turned off in the settings).\
-If an update is available, the sidebar shows a button that downloads the release, verifies its checksum and replaces the binary.
+If an update is available, the status bar shows a button that downloads the release, verifies its checksum and replaces the binary.
 
 ## Building
 
