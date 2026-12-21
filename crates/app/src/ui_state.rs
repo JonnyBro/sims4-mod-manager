@@ -6,16 +6,55 @@ use std::path::Path;
 use gpui_kit::*;
 use serde::{Deserialize, Serialize};
 
+/// Enough for every column of the mod list in the default window.
+pub const DEFAULT_SPLIT: f32 = 0.62;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct UiState {
 	pub window: Option<SavedBounds>,
+	/// Text and control size, 1 is 100%.
+	pub scale: f32,
+	/// The key of the side tab; older versions kept their page here.
 	pub page: String,
+	pub side_hidden: bool,
+	/// The mod list's share of the window, from 0 to 1.
+	pub split: f32,
 	pub tasks_open: bool,
 	pub mods: ModsPrefs,
 	pub conflicts: ConflictsPrefs,
 	/// Column widths per table, see `views::columns`.
 	pub columns: BTreeMap<String, Vec<f32>>,
+}
+
+/// The tabs to the right of the mod list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SideTab {
+	Mod,
+	Folder,
+	Conflicts,
+	CurseForge,
+	Game,
+}
+
+impl SideTab {
+	pub const ALL: [Self; 5] = [
+		Self::Mod,
+		Self::Folder,
+		Self::Conflicts,
+		Self::CurseForge,
+		Self::Game,
+	];
+
+	fn key(self) -> &'static str {
+		match self {
+			Self::Mod => "mod",
+			Self::Folder => "folder",
+			Self::Conflicts => "conflicts",
+			Self::CurseForge => "curseforge",
+			Self::Game => "game",
+		}
+	}
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -31,15 +70,19 @@ pub struct ConflictsPrefs {
 #[serde(default)]
 pub struct ModsPrefs {
 	pub problems_only: bool,
-	/// The right panel shows the selected mod instead of the Mods folder.
-	pub mod_tab: bool,
+	/// From older versions: what the "mods" page showed on the right.
+	#[serde(skip_serializing)]
+	mod_tab: bool,
 }
 
 impl Default for UiState {
 	fn default() -> Self {
 		Self {
 			window: None,
+			scale: 1.,
 			page: String::new(),
+			side_hidden: false,
+			split: DEFAULT_SPLIT,
 			tasks_open: true,
 			mods: ModsPrefs::default(),
 			conflicts: ConflictsPrefs::default(),
@@ -86,6 +129,22 @@ impl SavedBounds {
 }
 
 impl UiState {
+	pub fn side_tab(&self) -> SideTab {
+		let fallback = if self.mods.mod_tab {
+			SideTab::Mod
+		} else {
+			SideTab::Folder
+		};
+		SideTab::ALL
+			.into_iter()
+			.find(|tab| tab.key() == self.page)
+			.unwrap_or(fallback)
+	}
+
+	pub fn set_side_tab(&mut self, tab: SideTab) {
+		self.page = tab.key().into();
+	}
+
 	pub fn load(path: &Path) -> Self {
 		std::fs::read(path)
 			.ok()
@@ -100,5 +159,27 @@ impl UiState {
 		if let Err(e) = result {
 			tracing::warn!("could not save {}: {e}", path.display());
 		}
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	// gpui_kit's prelude has a `test` attribute of its own.
+	use ::core::prelude::v1::test;
+
+	fn tab(json: &str) -> SideTab {
+		serde_json::from_str::<UiState>(json).unwrap().side_tab()
+	}
+
+	#[test]
+	fn old_pages_open_a_tab() {
+		assert_eq!(tab(r#"{"page":"conflicts"}"#), SideTab::Conflicts);
+		assert_eq!(tab(r#"{"page":"mods"}"#), SideTab::Folder);
+		assert_eq!(
+			tab(r#"{"page":"mods","mods":{"mod_tab":true}}"#),
+			SideTab::Mod
+		);
+		assert_eq!(tab(r#"{"page":"settings"}"#), SideTab::Folder);
 	}
 }

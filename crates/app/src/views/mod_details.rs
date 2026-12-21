@@ -4,18 +4,20 @@ use std::path::{Path, PathBuf};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::checkbox::Checkbox;
-use gpui_kit::component::scroll::{ScrollableElement, Scrollbar};
+use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::{ActiveTheme, Disableable, Icon, Sizable, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
+use jonny_rust_ui::badge::{Badge, Tone};
+use jonny_rust_ui::table::table_frame;
 use rust_i18n::t;
 use s4mm_core::installed::Source;
 use s4mm_core::library::{Action, FileInfo, ModInfo};
 
 use crate::model::{Model, OUTSIDE};
-use crate::widgets::{empty_state, format_date, format_size, hint};
+use crate::widgets::{self, empty_state, format_date, format_size, hint};
 
-const FILE_ROW: f32 = 30.;
+const FILE_ROW: f32 = 2.;
 
 /// The side tab about the mod picked in the list.
 pub struct ModDetails {
@@ -192,19 +194,22 @@ impl ModDetails {
 				.collect::<Vec<_>>()
 				.join(", ")
 		};
-		let line = |label: String, value: String| {
+		let muted = theme.muted_foreground;
+		let row = |label: String, value: AnyElement| {
 			h_flex()
 				.gap_2()
+				.items_start()
 				.text_sm()
 				.child(
 					div()
-						.w(px(130.))
+						.w(rems(8.5))
 						.flex_shrink_0()
-						.text_color(theme.muted_foreground)
+						.text_color(muted)
 						.child(label),
 				)
 				.child(div().flex_1().min_w_0().whitespace_normal().child(value))
 		};
+		let line = |label: String, value: String| row(label, value.into_any_element());
 		let source = info.source.as_ref().map(Self::source_link);
 		let id = info.id.clone();
 		let files: std::rc::Rc<Vec<FileInfo>> = std::rc::Rc::new(info.file_list.clone());
@@ -290,7 +295,7 @@ impl ModDetails {
 						};
 						h_flex()
 							.id(("mod-file", ix))
-							.h(px(FILE_ROW))
+							.h(rems(FILE_ROW))
 							.gap_1p5()
 							.pr_3()
 							.pl(px(line.depth as f32 * INDENT))
@@ -358,68 +363,33 @@ impl ModDetails {
 		)
 		.track_scroll(&self.files_scroll)
 		.size_full();
-		v_flex()
-			.size_full()
-			.gap_2()
-			.child(
-				h_flex()
-					.gap_2()
-					.child(
-						div()
-							.flex_1()
-							.min_w_0()
-							.truncate()
-							.text_lg()
-							.font_weight(FontWeight::SEMIBOLD)
-							.when(!info.enabled, |this| {
-								this.text_color(theme.muted_foreground)
-							})
-							.child(info.name.clone()),
-					)
-					.when_some(source.clone(), |this, (_, url)| {
-						this.child(
-							Button::new("details-open-source")
-								.label(t!("details.open_source"))
-								.small()
-								.outline()
-								.on_click(move |_, _, cx| cx.open_url(&url)),
-						)
-					}),
-			)
-			.child(line(
+		let state = if info.enabled {
+			Badge::new(Tone::Success, t!("details.on").into_owned())
+		} else {
+			Badge::new(Tone::Muted, t!("details.off").into_owned()).hollow()
+		};
+		let details = v_flex()
+			.flex_shrink_0()
+			.gap_1p5()
+			.px_5()
+			.pb_4()
+			.child(row(
 				t!("details.state").into_owned(),
-				if info.enabled {
-					t!("details.on").into_owned()
-				} else {
-					t!("details.off").into_owned()
-				},
+				state.into_any_element(),
 			))
-			.when_some(source, |this, (label, url)| {
-				let open = url.clone();
-				this.child(
-					h_flex()
-						.gap_2()
-						.text_sm()
-						.child(
-							div()
-								.w(px(130.))
-								.flex_shrink_0()
-								.text_color(theme.muted_foreground)
-								.child(t!("details.source").into_owned()),
-						)
-						.child(
-							div()
-								.id("details-source-link")
-								.flex_1()
-								.min_w_0()
-								.whitespace_normal()
-								.cursor_pointer()
-								.text_color(theme.link)
-								.hover(|this| this.underline())
-								.on_click(move |_, _, cx| cx.open_url(&open))
-								.child(label),
-						),
-				)
+			.when_some(source.clone(), |this, (label, url)| {
+				let link = div()
+					.id("details-source-link")
+					.cursor_pointer()
+					.text_color(theme.link)
+					.hover(|this| this.underline())
+					.on_click(move |_, _, cx| cx.open_url(&url))
+					.child(label);
+				// A block would be clickable along the whole row.
+				this.child(row(
+					t!("details.source").into_owned(),
+					h_flex().child(link).into_any_element(),
+				))
 			})
 			.when(!info.version.is_empty(), |this| {
 				this.child(line(
@@ -449,33 +419,36 @@ impl ModDetails {
 					t!("details.hidden_by_mods").into_owned(),
 					list(&hidden_by),
 				))
-			})
+			});
+		v_flex()
+			.size_full()
 			.child(
-				div()
-					.pt_2()
-					.text_sm()
-					.font_weight(FontWeight::SEMIBOLD)
-					.child(t!("details.file_list").into_owned()),
+				title_row(info.name.clone())
+					.when(!info.enabled, |this| this.text_color(muted))
+					.when_some(source, |this, (_, url)| {
+						this.child(
+							Button::new("details-open-source")
+								.label(t!("details.open_source"))
+								.small()
+								.outline()
+								.on_click(move |_, _, cx| cx.open_url(&url)),
+						)
+					}),
+			)
+			.child(details)
+			.child(
+				widgets::heading(t!("details.file_list").into_owned())
+					.flex_shrink_0()
+					.px_5()
+					.pb_2(),
 			)
 			.child(
-				v_flex()
+				table_frame(cx)
 					.flex_1()
-					.min_h_0()
-					.rounded(theme.radius)
-					.border_1()
-					.border_color(theme.border)
 					.px_2()
 					.relative()
 					.child(file_rows)
-					.child(
-						div()
-							.absolute()
-							.top_0()
-							.right_0()
-							.bottom_0()
-							.w(Scrollbar::width())
-							.child(Scrollbar::vertical(&self.files_scroll)),
-					),
+					.child(widgets::scrollbar(&self.files_scroll)),
 			)
 			.into_any_element()
 	}
@@ -536,44 +509,48 @@ impl ModDetails {
 		}
 		v_flex()
 			.size_full()
-			.gap_2()
 			.child(
-				h_flex()
-					.gap_2()
-					.child(
-						div()
-							.flex_1()
-							.text_lg()
-							.font_weight(FontWeight::SEMIBOLD)
-							.child(t!("lib.outside").into_owned()),
-					)
-					.child(
-						Button::new("adopt-all")
-							.label(t!("details.adopt_all", n = all.len()))
-							.small()
-							.primary()
-							.on_click(cx.listener(move |this, _, _, cx| {
-								for (name, files) in &all {
-									this.act(
-										Action::Adopt {
-											name: name.clone(),
-											files: files.clone(),
-										},
-										cx,
-									);
-								}
-							})),
-					),
+				title_row(t!("lib.outside").into_owned()).child(
+					Button::new("adopt-all")
+						.label(t!("details.adopt_all", n = all.len()))
+						.small()
+						.primary()
+						.on_click(cx.listener(move |this, _, _, cx| {
+							for (name, files) in &all {
+								this.act(
+									Action::Adopt {
+										name: name.clone(),
+										files: files.clone(),
+									},
+									cx,
+								);
+							}
+						})),
+				),
 			)
-			.child(hint(t!("details.outside_hint"), cx))
+			.child(hint(t!("details.outside_hint"), cx).px_5().pb_3())
 			.child(
 				div()
 					.flex_1()
 					.min_h_0()
+					.px_5()
+					.pb_4()
 					.child(list.size_full().overflow_y_scrollbar()),
 			)
 			.into_any_element()
 	}
+}
+
+fn title_row(title: String) -> Div {
+	h_flex().flex_shrink_0().gap_2().px_5().pb_3().child(
+		div()
+			.flex_1()
+			.min_w_0()
+			.truncate()
+			.text_lg()
+			.font_weight(FontWeight::SEMIBOLD)
+			.child(title),
+	)
 }
 
 impl Render for ModDetails {

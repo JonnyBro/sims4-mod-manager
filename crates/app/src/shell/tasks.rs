@@ -1,22 +1,22 @@
-//! The panel under the pages: every task, and the log of the one selected.
+//! The panel over the status bar: every task, and the log of the one selected.
 
 use std::ops::Range;
 
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::progress::Progress;
-use gpui_kit::component::scroll::Scrollbar;
 use gpui_kit::component::{
-	ActiveTheme, Disableable, Icon, IconName, Selectable, Sizable, h_flex, v_flex,
+	ActiveTheme, Disableable, Icon, IconName, Selectable, Sizable, StyledExt, h_flex, v_flex,
 };
 use gpui_kit::prelude::*;
 use gpui_kit::*;
+use jonny_rust_ui::badge::{Badge, Tone};
+use jonny_rust_ui::shell::panel;
+use jonny_rust_ui::theme::{self, Mono};
 use rust_i18n::t;
 use s4mm_core::Command;
 use s4mm_core::engine::{TaskId, TaskState};
 
-use crate::icons::AppIcon;
 use crate::model::{LogLine, Model, Severity};
-use crate::theme::Mono;
 
 const PANEL_HEIGHT: f32 = 280.;
 const LINE_HEIGHT: f32 = 20.;
@@ -59,67 +59,27 @@ impl TasksPanel {
 		}
 	}
 
-	fn open(&self, cx: &App) -> bool {
-		self.model.read(cx).ui.tasks_open
-	}
-
-	fn toggle(&mut self, cx: &mut Context<Self>) {
-		self.model.update(cx, |model, _| {
-			model.ui.tasks_open = !model.ui.tasks_open;
-			model.save_ui();
-		});
-		cx.notify();
-	}
-
-	fn bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
-		let model = self.model.read(cx);
-		let theme = cx.theme();
-		let running = model.running();
-		let status = if running > 0 {
-			t!("tasks.running", n = running).into_owned()
-		} else if model.tasks.is_empty() {
-			t!("tasks.none").into_owned()
-		} else {
-			t!("tasks.count", n = model.tasks.len()).into_owned()
-		};
-		let open = self.open(cx);
-		h_flex()
-			.id("tasks-bar")
-			.h(px(30.))
-			.px_3()
-			.gap_2()
-			.flex_shrink_0()
-			.border_t_1()
-			.border_color(theme.border)
-			.bg(theme.sidebar)
-			.text_sm()
-			.text_color(theme.muted_foreground)
-			.cursor_pointer()
-			.on_click(cx.listener(|this, _, _, cx| this.toggle(cx)))
-			.child(Icon::from(AppIcon::Tasks).small())
-			.child(t!("tasks.title").into_owned())
-			.child(div().child(status))
-			.child(div().flex_1())
-			.when(open && !model.tasks.is_empty(), |this| {
-				this.child(
-					Button::new("tasks-clear")
-						.label(t!("tasks.clear"))
-						.ghost()
-						.xsmall()
-						.disabled(model.tasks.iter().all(|t| !t.snapshot.state.is_finished()))
-						.on_click(cx.listener(|this, _, _, cx| {
-							cx.stop_propagation();
-							this.model.update(cx, |m, cx| m.clear_finished(cx));
-						})),
-				)
-			})
+	fn list_toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+		let tasks = &self.model.read(cx).tasks;
+		toolbar(cx)
 			.child(
-				Icon::new(if open {
-					IconName::ChevronDown
-				} else {
-					IconName::ChevronUp
-				})
-				.small(),
+				div()
+					.flex_1()
+					.min_w_0()
+					.truncate()
+					.text_sm()
+					.font_medium()
+					.child(t!("tasks.title").into_owned()),
+			)
+			.child(
+				Button::new("tasks-clear")
+					.label(t!("tasks.clear"))
+					.ghost()
+					.xsmall()
+					.disabled(tasks.iter().all(|t| !t.snapshot.state.is_finished()))
+					.on_click(cx.listener(|this, _, _, cx| {
+						this.model.update(cx, |m, cx| m.clear_finished(cx));
+					})),
 			)
 	}
 
@@ -134,7 +94,7 @@ impl TasksPanel {
 			.map(|task| {
 				let snapshot = &task.snapshot;
 				let id = snapshot.id;
-				let (color, label) = state_look(snapshot.state, cx);
+				let badge = state_badge(snapshot.state);
 				let selected = self.selected == Some(id);
 				v_flex()
 					.id(("task", id as usize))
@@ -154,7 +114,6 @@ impl TasksPanel {
 					.child(
 						h_flex()
 							.gap_2()
-							.child(div().size_2().flex_shrink_0().rounded_full().bg(color))
 							.child(
 								div()
 									.flex_1()
@@ -162,7 +121,7 @@ impl TasksPanel {
 									.truncate()
 									.child(snapshot.title.clone()),
 							)
-							.child(div().text_xs().text_color(color).child(label)),
+							.child(badge),
 					)
 					.when(snapshot.state == TaskState::Running, |row| {
 						row.child(match snapshot.progress {
@@ -175,14 +134,20 @@ impl TasksPanel {
 			})
 			.collect();
 		v_flex()
-			.id("task-list")
-			.w(px(320.))
+			.w(rems(21.5))
 			.flex_shrink_0()
 			.h_full()
-			.overflow_y_scroll()
 			.border_r_1()
 			.border_color(theme.border)
-			.children(rows)
+			.child(self.list_toolbar(cx))
+			.child(
+				v_flex()
+					.id("task-list")
+					.flex_1()
+					.min_h_0()
+					.overflow_y_scroll()
+					.children(rows),
+			)
 	}
 
 	fn log(&mut self, cx: &mut Context<Self>) -> AnyElement {
@@ -213,12 +178,7 @@ impl TasksPanel {
 		}
 		self.shown_lines = lines;
 
-		let toolbar = h_flex()
-			.px_3()
-			.py_1()
-			.gap_2()
-			.border_b_1()
-			.border_color(cx.theme().border)
+		let toolbar = toolbar(cx)
 			.child(
 				Button::new("log-follow")
 					.icon(Icon::new(IconName::ArrowDown))
@@ -276,15 +236,12 @@ impl TasksPanel {
 			.h_full()
 			.child(toolbar)
 			.child(
-				div().relative().flex_1().min_h_0().child(list).child(
-					div()
-						.absolute()
-						.top_0()
-						.right_0()
-						.bottom_0()
-						.w(Scrollbar::width())
-						.child(Scrollbar::vertical(&self.scroll).viewport_from_layout()),
-				),
+				div()
+					.relative()
+					.flex_1()
+					.min_h_0()
+					.child(list)
+					.child(crate::widgets::scrollbar(&self.scroll)),
 			)
 			.into_any_element()
 	}
@@ -310,18 +267,18 @@ impl TasksPanel {
 fn render_line(
 	ix: usize,
 	line: &LogLine,
-	theme: &gpui_kit::component::Theme,
+	colors: &gpui_kit::component::Theme,
 	cx: &App,
 ) -> AnyElement {
 	let color = match line.severity {
-		Severity::Error => theme.danger,
-		Severity::Warning => theme.warning,
-		Severity::Normal => theme.foreground,
+		Severity::Error => colors.danger,
+		Severity::Warning => colors.warning,
+		Severity::Normal => colors.foreground,
 	};
 	h_flex()
 		.id(("log-line", ix))
 		.w_full()
-		.h(px(LINE_HEIGHT))
+		.h(px(LINE_HEIGHT * theme::scale(cx)))
 		.mono(cx)
 		.text_sm()
 		.text_color(color)
@@ -330,32 +287,37 @@ fn render_line(
 		.into_any_element()
 }
 
-fn state_look(state: TaskState, cx: &App) -> (Hsla, String) {
-	let theme = cx.theme();
+/// The same height over the list and the log, with or without buttons.
+fn toolbar(cx: &App) -> Div {
+	h_flex()
+		.flex_shrink_0()
+		.h(rems(2.25))
+		.px_3()
+		.gap_2()
+		.border_b_1()
+		.border_color(cx.theme().border)
+}
+
+fn state_badge(state: TaskState) -> Badge {
 	match state {
-		TaskState::Running => (theme.primary, t!("tasks.state_running").into_owned()),
-		TaskState::Succeeded => (theme.success, t!("tasks.state_done").into_owned()),
-		TaskState::Failed => (theme.danger, t!("tasks.state_failed").into_owned()),
-		TaskState::Cancelled => (
-			theme.muted_foreground,
-			t!("tasks.state_cancelled").into_owned(),
-		),
+		TaskState::Running => Badge::new(Tone::Accent, t!("tasks.state_running").into_owned()),
+		TaskState::Succeeded => Badge::new(Tone::Success, t!("tasks.state_done").into_owned()),
+		TaskState::Failed => Badge::new(Tone::Danger, t!("tasks.state_failed").into_owned()),
+		TaskState::Cancelled => {
+			Badge::new(Tone::Muted, t!("tasks.state_cancelled").into_owned()).hollow()
+		}
 	}
 }
 
 impl Render for TasksPanel {
 	fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-		let open = self.open(cx);
-		let mut panel = v_flex().flex_shrink_0().child(self.bar(cx));
-		if open {
-			let body = h_flex()
-				.h(px(PANEL_HEIGHT))
-				.border_t_1()
-				.border_color(cx.theme().border)
-				.child(self.list(cx))
-				.child(self.log(cx));
-			panel = panel.child(body);
-		}
-		panel
+		let list = self.list(cx).into_any_element();
+		let log = self.log(cx);
+		panel(cx)
+			.mx_2()
+			.mt_2()
+			.h(px(PANEL_HEIGHT))
+			.flex_shrink_0()
+			.child(h_flex().size_full().child(list).child(log))
 	}
 }

@@ -1,10 +1,11 @@
+pub mod banners;
 mod columns;
 pub mod conflicts;
 pub mod curseforge;
+pub mod folder;
 pub mod game;
-mod library;
+pub mod library;
 pub mod link_choice;
-mod mod_details;
-pub mod mods;
+pub mod mod_details;
 mod mods_table;
 pub mod settings;

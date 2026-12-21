@@ -2,16 +2,43 @@ use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::notification::Notification;
-use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::{ActiveTheme, Disableable, Sizable, WindowExt, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
+use jonny_rust_ui::appearance::AppearanceSettings;
+use jonny_rust_ui::badge::{Badge, Tone};
+use jonny_rust_ui::settings::{Section, Setting, SettingsPage, setting_group};
+use jonny_rust_ui::theme::{Appearance, Mode, Mono};
 use rust_i18n::t;
 use s4mm_core::settings::{Language, Theme};
 
+use crate::icons::AppIcon;
 use crate::model::Model;
-use crate::theme::Mono;
-use crate::widgets::{self, choice, field, hint, page_header};
+use crate::widgets;
+
+/// Language names stay in their own language.
+const LANGUAGES: &[(&str, &str)] = &[("en", "English"), ("ru", "Русский")];
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Category {
+	Look,
+	Game,
+	Accounts,
+	App,
+}
+
+impl Category {
+	const ALL: [Self; 4] = [Self::Look, Self::Game, Self::Accounts, Self::App];
+
+	fn section(self) -> Section {
+		match self {
+			Self::Look => Section::look(),
+			Self::Game => Section::new(AppIcon::Game, t!("set.game").into_owned()),
+			Self::Accounts => Section::new(AppIcon::Accounts, t!("set.accounts").into_owned()),
+			Self::App => Section::app(),
+		}
+	}
+}
 
 /// Sites whose sign-in can be taken from the browser.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -21,6 +48,7 @@ enum Signin {
 }
 
 pub struct SettingsView {
+	category: Category,
 	model: Entity<Model>,
 	cf_key: Entity<InputState>,
 	patreon: Entity<InputState>,
@@ -116,6 +144,7 @@ impl SettingsView {
 			}),
 		];
 		Self {
+			category: Category::Look,
 			model,
 			cf_key,
 			patreon,
@@ -126,6 +155,16 @@ impl SettingsView {
 			nexus_user: None,
 			_subscriptions: subscriptions,
 		}
+	}
+
+	pub fn show_accounts(&mut self, cx: &mut Context<Self>) {
+		self.category = Category::Accounts;
+		cx.notify();
+	}
+
+	pub fn show_game(&mut self, cx: &mut Context<Self>) {
+		self.category = Category::Game;
+		cx.notify();
 	}
 
 	/// Saves the key as typed and asks Nexus whose it is.
@@ -235,30 +274,234 @@ impl SettingsView {
 		cx.notify();
 	}
 
-	fn set_language(&mut self, language: Language, window: &mut Window, cx: &mut Context<Self>) {
+	fn set_language(
+		&mut self,
+		code: Option<&'static str>,
+		window: &mut Window,
+		cx: &mut Context<Self>,
+	) {
+		let language = match code {
+			Some("en") => Language::English,
+			Some("ru") => Language::Russian,
+			_ => Language::System,
+		};
 		rust_i18n::set_locale(language.locale());
 		self.model
 			.update(cx, |m, cx| m.update_settings(|s| s.language = language, cx));
 		window.refresh();
 	}
 
-	fn set_appearance(
-		&mut self,
-		change: impl FnOnce(&mut s4mm_core::Settings),
-		window: &mut Window,
-		cx: &mut Context<Self>,
-	) {
-		self.model.update(cx, |m, cx| m.update_settings(change, cx));
-		let settings = self.model.read(cx).settings.clone();
-		crate::theme::apply(&settings, window, cx);
-		window.refresh();
+	fn set_appearance(&mut self, next: &Appearance, cx: &mut Context<Self>) {
+		self.model.update(cx, |m, cx| {
+			m.update_settings(
+				|s| {
+					s.theme = match next.mode {
+						Mode::System => Theme::System,
+						Mode::Dark => Theme::Dark,
+						Mode::Light => Theme::Light,
+					};
+					s.dark_scheme.clone_from(&next.dark_scheme);
+					s.light_scheme.clone_from(&next.light_scheme);
+				},
+				cx,
+			);
+		});
+	}
+
+	fn look(&self, cx: &mut Context<Self>) -> AppearanceSettings {
+		let settings = &self.model.read(cx).settings;
+		let language = match settings.language {
+			Language::System => None,
+			Language::English => Some("en"),
+			Language::Russian => Some("ru"),
+		};
+		let view = cx.entity().downgrade();
+		let for_language = view.clone();
+		AppearanceSettings::new(crate::appearance(settings), move |next, _, cx| {
+			let _ = view.update(cx, |this, cx| this.set_appearance(next, cx));
+		})
+		.languages(language, LANGUAGES, move |code, window, cx| {
+			let _ = for_language.update(cx, |this, cx| this.set_language(code, window, cx));
+		})
+	}
+
+	fn game(&self, cx: &mut Context<Self>) -> Div {
+		setting_group(
+			None,
+			[
+				Setting::new(t!("set.game_found"), self.found_games(cx))
+					.hint(t!("set.game_hint"))
+					.into_any_element(),
+				Setting::new(t!("set.game_folders"), self.game_folders(cx)).into_any_element(),
+				Setting::new(t!("set.downloads"), self.downloads_row(cx))
+					.hint(t!("set.downloads_hint"))
+					.into_any_element(),
+			],
+		)
+	}
+
+	fn accounts(&self, cx: &mut Context<Self>) -> Div {
+		let input = |state: &Entity<InputState>| {
+			div()
+				.flex_1()
+				.min_w_0()
+				.child(Input::new(state).small().mask_toggle())
+		};
+		let import = |id: &'static str, site: Signin, cx: &mut Context<Self>| {
+			Button::new(id)
+				.label(t!("set.patreon_import"))
+				.small()
+				.outline()
+				.loading(self.importing.is_some_and(|(_, s)| s == site))
+				.disabled(self.importing.is_some())
+				.on_click(cx.listener(move |this, _, window, cx| this.ask_import(site, window, cx)))
+		};
+		let nexus_check = Button::new("nexus-check")
+			.label(t!("set.nexus_check"))
+			.small()
+			.outline()
+			.loading(self.nexus_checking.is_some())
+			.disabled(self.nexus_checking.is_some())
+			.on_click(cx.listener(|this, _, _, cx| this.check_nexus(cx)));
+		setting_group(
+			None,
+			[
+				Setting::new("CurseForge", input(&self.cf_key))
+					.hint(if s4mm_core::curseforge::built_in_key().is_some() {
+						t!("set.cf_key_hint_built_in")
+					} else {
+						t!("set.cf_key_hint")
+					})
+					.into_any_element(),
+				Setting::new(
+					"Patreon",
+					h_flex().gap_2().child(input(&self.patreon)).child(import(
+						"patreon-import",
+						Signin::Patreon,
+						cx,
+					)),
+				)
+				.hint(t!("set.patreon_hint"))
+				.into_any_element(),
+				Setting::new(
+					"LoversLab",
+					h_flex().gap_2().child(input(&self.loverslab)).child(import(
+						"ll-import",
+						Signin::LoversLab,
+						cx,
+					)),
+				)
+				.hint(t!("set.ll_hint"))
+				.into_any_element(),
+				Setting::new(
+					"Nexus Mods",
+					v_flex()
+						.gap_1p5()
+						.child(
+							h_flex()
+								.gap_2()
+								.child(input(&self.nexus_key))
+								.child(nexus_check),
+						)
+						.children(self.nexus_status(cx)),
+				)
+				.hint(t!("set.nexus_hint"))
+				.into_any_element(),
+			],
+		)
+	}
+
+	fn app(&self, cx: &mut Context<Self>) -> Div {
+		let updates = Checkbox::new("check-updates")
+			.label(t!("set.check_updates").into_owned())
+			.checked(!self.model.read(cx).settings.skip_update_check)
+			.on_click(cx.listener(|this, checked: &bool, _, cx| {
+				let skip = !*checked;
+				this.model.update(cx, |m, cx| {
+					m.update_settings(|s| s.skip_update_check = skip, cx)
+				});
+			}));
+		let mut settings = vec![Setting::new(t!("set.updates"), updates).into_any_element()];
+		if !cfg!(debug_assertions) {
+			settings.push(
+				Setting::new(t!("set.desktop"), self.desktop_buttons(cx))
+					.hint(t!("set.desktop_hint"))
+					.into_any_element(),
+			);
+		}
+		setting_group(None, settings)
+	}
+
+	/// Games in added folders are here too.
+	fn found_games(&self, cx: &mut Context<Self>) -> AnyElement {
+		let model = self.model.read(cx);
+		let current = model.game.as_ref().map(|g| g.user_dir.clone());
+		let games = model.games.found.clone();
+		let empty = if model.games_loaded {
+			t!("game.not_found")
+		} else {
+			t!("game.loading")
+		};
+		let rows: Vec<_> = games
+			.into_iter()
+			.enumerate()
+			.map(|(ix, game)| {
+				let in_use = current.as_ref() == Some(&game.user_dir);
+				h_flex()
+					.gap_2()
+					.child(
+						div()
+							.flex_shrink_0()
+							.text_sm()
+							.child(crate::shell::source_label(&game)),
+					)
+					.child(
+						div()
+							.flex_1()
+							.min_w_0()
+							.truncate()
+							.mono(cx)
+							.text_sm()
+							.text_color(cx.theme().muted_foreground)
+							.child(crate::shell::location(&game)),
+					)
+					.child(if in_use {
+						Badge::new(Tone::Accent, t!("set.game_current").into_owned())
+							.into_any_element()
+					} else {
+						Button::new(("game-use", ix))
+							.label(t!("set.game_use"))
+							.small()
+							.ghost()
+							.on_click(cx.listener(move |this, _, _, cx| {
+								let game = game.clone();
+								this.model.update(cx, |m, cx| m.set_game(Some(game), cx));
+							}))
+							.into_any_element()
+					})
+			})
+			.collect();
+		v_flex()
+			.gap_2()
+			.when(rows.is_empty(), |this| this.child(widgets::hint(empty, cx)))
+			.children(rows)
+			.child(
+				h_flex().child(
+					Button::new("game-rescan")
+						.label(t!("set.game_rescan"))
+						.small()
+						.outline()
+						.on_click(cx.listener(|this, _, _, cx| {
+							this.model.read(cx).send(s4mm_core::Command::RefreshGames);
+						})),
+				),
+			)
+			.into_any_element()
 	}
 
 	fn game_folders(&self, cx: &mut Context<Self>) -> AnyElement {
-		let theme = cx.theme().clone();
 		let dirs = self.model.read(cx).settings.custom_game_dirs.clone();
 		let rows = dirs.into_iter().enumerate().map(|(ix, dir)| {
-			let shown = dir.display().to_string();
 			h_flex()
 				.gap_2()
 				.child(
@@ -268,7 +511,7 @@ impl SettingsView {
 						.truncate()
 						.mono(cx)
 						.text_sm()
-						.child(shown),
+						.child(dir.display().to_string()),
 				)
 				.child(
 					Button::new(("game-dir-remove", ix))
@@ -290,41 +533,16 @@ impl SettingsView {
 			.gap_2()
 			.children(rows)
 			.child(
-				h_flex()
-					.gap_2()
-					.child(
-						Button::new("game-dir-add")
-							.label(t!("set.game_add"))
-							.small()
-							.outline()
-							.on_click(cx.listener(|_, _, window, cx| {
-								widgets::pick_folder(window, cx, |this: &mut Self, dir, _, cx| {
-									let dir = s4mm_core::game::user_dir_of(&dir);
-									this.model.update(cx, |m, cx| {
-										m.update_game_settings(
-											|s| {
-												if !s.custom_game_dirs.contains(&dir) {
-													s.custom_game_dirs.push(dir.clone());
-												}
-												s.current_game = Some(dir);
-											},
-											cx,
-										)
-									});
-								});
-							})),
-					)
-					.child(
-						Button::new("game-rescan")
-							.label(t!("set.game_rescan"))
-							.small()
-							.ghost()
-							.on_click(cx.listener(|this, _, _, cx| {
-								this.model.read(cx).send(s4mm_core::Command::RefreshGames);
-							})),
-					),
+				h_flex().child(
+					Button::new("game-dir-add")
+						.label(t!("set.game_add"))
+						.small()
+						.outline()
+						.on_click(cx.listener(|this, _, window, cx| {
+							pick_game_folder(&this.model, window, cx)
+						})),
+				),
 			)
-			.text_color(theme.foreground)
 			.into_any_element()
 	}
 
@@ -420,297 +638,54 @@ impl SettingsView {
 			})
 			.into_any_element()
 	}
+}
 
-	/// A card per scheme of one mode, drawn in its own colors.
-	fn scheme_picker(&self, dark: bool, cx: &mut Context<Self>) -> AnyElement {
-		let theme = cx.theme().clone();
-		let settings = &self.model.read(cx).settings;
-		let (current, default) = if dark {
-			(settings.dark_scheme.as_str(), crate::theme::DEFAULT_DARK)
-		} else {
-			(settings.light_scheme.as_str(), crate::theme::DEFAULT_LIGHT)
-		};
-		let current = if current.is_empty() { default } else { current };
-		let mode = settings.theme;
-		let cards = crate::theme::schemes()
-			.iter()
-			.filter(|s| s.dark == dark)
-			.enumerate()
-			.map(|(ix, scheme)| {
-				let selected = scheme.name == current;
-				// The scheme of the other mode is remembered, shown fainter.
-				let in_use = selected
-					&& match mode {
-						Theme::System => true,
-						Theme::Dark => dark,
-						Theme::Light => !dark,
-					};
-				let label = if scheme.name == default {
-					t!("set.scheme_default").into_owned()
-				} else {
-					scheme.name.clone()
-				};
-				let name = scheme.name.clone();
-				let line = |width: f32| {
-					div()
-						.h(px(4.))
-						.w(px(width))
-						.rounded_full()
-						.bg(scheme.foreground.opacity(0.6))
-				};
-				v_flex()
-					.id((if dark { "dark-scheme" } else { "light-scheme" }, ix))
-					.w(px(150.))
-					.gap_1()
-					.p_1()
-					.rounded(theme.radius_lg)
-					.border_2()
-					.border_color(if in_use {
-						theme.primary
-					} else if selected {
-						theme.muted_foreground.opacity(0.4)
-					} else {
-						theme.transparent
-					})
-					.cursor_pointer()
-					.hover(|s| s.bg(theme.list_hover))
-					.on_click(cx.listener(move |this, _, window, cx| {
-						let name = name.clone();
-						this.set_appearance(
-							|s| {
-								if dark {
-									s.dark_scheme = name;
-								} else {
-									s.light_scheme = name;
-								}
-							},
-							window,
-							cx,
-						);
-					}))
-					.child(
-						h_flex()
-							.h(px(64.))
-							.rounded(theme.radius)
-							.overflow_hidden()
-							.border_1()
-							.border_color(theme.border)
-							.bg(scheme.background)
-							.child(div().w(px(36.)).h_full().bg(scheme.surface))
-							.child(
-								v_flex()
-									.flex_1()
-									.p_2()
-									.gap_1p5()
-									.child(line(70.))
-									.child(line(50.))
-									.child(
-										div()
-											.mt_1()
-											.h(px(12.))
-											.w(px(40.))
-											.rounded(px(3.))
-											.bg(scheme.accent),
-									),
-							),
-					)
-					.child(div().px_1().text_sm().truncate().child(label))
-			});
-		h_flex()
-			.gap_2()
-			.flex_wrap()
-			.children(cards)
-			.into_any_element()
-	}
+/// Adds the chosen folder and switches to it.
+pub fn pick_game_folder<V: 'static>(
+	model: &Entity<Model>,
+	window: &mut Window,
+	cx: &mut Context<V>,
+) {
+	let model = model.clone();
+	widgets::pick_folder(window, cx, move |_, dir, _, cx| {
+		let dir = s4mm_core::game::user_dir_of(&dir);
+		model.update(cx, |m, cx| {
+			m.update_game_settings(
+				|s| {
+					if !s.custom_game_dirs.contains(&dir) {
+						s.custom_game_dirs.push(dir.clone());
+					}
+					s.current_game = Some(dir);
+				},
+				cx,
+			)
+		});
+	});
 }
 
 impl Render for SettingsView {
-	fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-		let settings = self.model.read(cx).settings.clone();
-		let languages = h_flex().gap_1().children(
-			[
-				(
-					"lang-system",
-					Language::System,
-					t!("set.language_system").into_owned(),
-				),
-				// Language names stay in their own language.
-				("lang-en", Language::English, "English".to_owned()),
-				("lang-ru", Language::Russian, "Русский".to_owned()),
-			]
-			.into_iter()
-			.map(|(id, value, label)| {
-				choice(id, label, settings.language == value).on_click(
-					cx.listener(move |this, _, window, cx| this.set_language(value, window, cx)),
-				)
-			}),
-		);
-		let themes = h_flex().gap_1().children(
-			[
-				("theme-system", Theme::System, t!("set.theme_system")),
-				("theme-dark", Theme::Dark, t!("set.theme_dark")),
-				("theme-light", Theme::Light, t!("set.theme_light")),
-			]
-			.into_iter()
-			.map(|(id, value, label)| {
-				choice(id, label.into_owned(), settings.theme == value).on_click(cx.listener(
-					move |this, _, window, cx| this.set_appearance(|s| s.theme = value, window, cx),
-				))
-			}),
-		);
-
-		let desktop = self.desktop_buttons(cx);
-		let section = |title: String| div().pt_2().font_weight(FontWeight::SEMIBOLD).child(title);
-		v_flex()
-			.size_full()
-			.p_5()
-			.gap_4()
-			.child(page_header(t!("page.settings").into_owned(), None, cx))
-			.child(section(t!("set.appearance").into_owned()))
-			.child(field(t!("set.language").into_owned(), languages, cx))
-			.child(field(t!("set.theme").into_owned(), themes, cx))
-			.child(scheme_row(
-				t!("set.dark_scheme").into_owned(),
-				self.scheme_picker(true, cx),
-				cx,
-			))
-			.child(scheme_row(
-				t!("set.light_scheme").into_owned(),
-				self.scheme_picker(false, cx),
-				cx,
-			))
-			.child(section(t!("set.game").into_owned()))
-			.child(scheme_row(
-				t!("set.game_folders").into_owned(),
-				self.game_folders(cx),
-				cx,
-			))
-			.child(hint(t!("set.game_hint"), cx))
-			.child(field(
-				t!("set.downloads").into_owned(),
-				self.downloads_row(cx),
-				cx,
-			))
-			.child(hint(t!("set.downloads_hint"), cx))
-			.child(section("CurseForge".into()))
-			.child(field(
-				t!("set.cf_key").into_owned(),
-				Input::new(&self.cf_key).small().mask_toggle(),
-				cx,
-			))
-			.child(hint(
-				if s4mm_core::curseforge::built_in_key().is_some() {
-					t!("set.cf_key_hint_built_in")
-				} else {
-					t!("set.cf_key_hint")
-				},
-				cx,
-			))
-			.child(section("Patreon".into()))
-			.child(field(
-				t!("set.patreon_session").into_owned(),
-				h_flex()
-					.gap_2()
-					.child(
-						div()
-							.flex_1()
-							.child(Input::new(&self.patreon).small().mask_toggle()),
-					)
-					.child(
-						Button::new("patreon-import")
-							.label(t!("set.patreon_import"))
-							.small()
-							.outline()
-							.loading(self.importing.is_some_and(|(_, s)| s == Signin::Patreon))
-							.disabled(self.importing.is_some())
-							.on_click(cx.listener(|this, _, window, cx| {
-								this.ask_import(Signin::Patreon, window, cx)
-							})),
-					),
-				cx,
-			))
-			.child(hint(t!("set.patreon_hint"), cx))
-			.child(section("LoversLab".into()))
-			.child(field(
-				t!("set.patreon_session").into_owned(),
-				h_flex()
-					.gap_2()
-					.child(
-						div()
-							.flex_1()
-							.child(Input::new(&self.loverslab).small().mask_toggle()),
-					)
-					.child(
-						Button::new("ll-import")
-							.label(t!("set.patreon_import"))
-							.small()
-							.outline()
-							.loading(self.importing.is_some_and(|(_, s)| s == Signin::LoversLab))
-							.disabled(self.importing.is_some())
-							.on_click(cx.listener(|this, _, window, cx| {
-								this.ask_import(Signin::LoversLab, window, cx)
-							})),
-					),
-				cx,
-			))
-			.child(hint(t!("set.ll_hint"), cx))
-			.child(section("Nexus Mods".into()))
-			.child(field(
-				t!("set.nexus_key").into_owned(),
-				h_flex()
-					.gap_2()
-					.child(
-						div()
-							.flex_1()
-							.child(Input::new(&self.nexus_key).small().mask_toggle()),
-					)
-					.child(
-						Button::new("nexus-check")
-							.label(t!("set.nexus_check"))
-							.small()
-							.outline()
-							.loading(self.nexus_checking.is_some())
-							.disabled(self.nexus_checking.is_some())
-							.on_click(cx.listener(|this, _, _, cx| this.check_nexus(cx))),
-					),
-				cx,
-			))
-			.children(self.nexus_status(cx))
-			.child(hint(t!("set.nexus_hint"), cx))
-			.child(section(t!("set.app").into_owned()))
-			.child(field(
-				t!("set.updates").into_owned(),
-				Checkbox::new("check-updates")
-					.label(t!("set.check_updates").into_owned())
-					.checked(!settings.skip_update_check)
-					.on_click(cx.listener(|this, checked: &bool, _, cx| {
-						let skip = !*checked;
-						this.model.update(cx, |m, cx| {
-							m.update_settings(|s| s.skip_update_check = skip, cx)
-						});
-					})),
-				cx,
-			))
-			.when(!cfg!(debug_assertions), |this| {
-				this.child(field(t!("set.desktop").into_owned(), desktop, cx))
-					.child(hint(t!("set.desktop_hint"), cx))
-			})
-			.overflow_y_scrollbar()
-	}
-}
-
-/// Like `field`, with the label at the top: the cards wrap over several rows.
-fn scheme_row(label: String, picker: AnyElement, cx: &App) -> Div {
-	h_flex()
-		.gap_4()
-		.items_start()
-		.child(
-			div()
-				.w(px(180.))
-				.pt_1()
-				.flex_shrink_0()
-				.text_color(cx.theme().muted_foreground)
-				.child(label),
+	fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+		let content = match self.category {
+			Category::Look => self.look(cx).into_any_element(),
+			Category::Game => self.game(cx).into_any_element(),
+			Category::Accounts => self.accounts(cx).into_any_element(),
+			Category::App => self.app(cx).into_any_element(),
+		};
+		let active = Category::ALL
+			.iter()
+			.position(|c| *c == self.category)
+			.unwrap_or(0);
+		let view = cx.entity().downgrade();
+		SettingsPage::new(
+			Category::ALL.map(Category::section),
+			active,
+			content,
+			move |ix, _, cx| {
+				let _ = view.update(cx, |this, cx| {
+					this.category = Category::ALL[ix];
+					cx.notify();
+				});
+			},
 		)
-		.child(div().flex_1().min_w_0().child(picker))
+	}
 }

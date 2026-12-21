@@ -5,12 +5,75 @@ common.cancel:
 game.not_found:
   en: "Game not found"
   ru: "Игра не найдена"
+menu.file:
+  en: "File"
+  ru: "Файл"
+menu.mods:
+  en: "Mods"
+  ru: "Моды"
+menu.profile:
+  en: "Profile"
+  ru: "Профиль"
+menu.game:
+  en: "Game"
+  ru: "Игра"
+menu.view:
+  en: "View"
+  ru: "Вид"
+menu.help:
+  en: "Help"
+  ru: "Справка"
+menu.install_link:
+  en: "Install from a Link..."
+  ru: "Установить по ссылке..."
+menu.settings:
+  en: "Settings"
+  ru: "Настройки"
+menu.quit:
+  en: "Quit"
+  ru: "Выход"
+menu.import:
+  en: "Move to Library..."
+  ru: "Перенести в библиотеку..."
+menu.clear_cache:
+  en: "Clear Cache..."
+  ru: "Очистить кэш..."
+menu.restore_cfg:
+  en: "Restore Resource.cfg"
+  ru: "Восстановить Resource.cfg"
+menu.change_game:
+  en: "Change the Game Folder"
+  ru: "Сменить папку игры"
+menu.side:
+  en: "Right Pane"
+  ru: "Правая панель"
+menu.tasks:
+  en: "Tasks Panel"
+  ru: "Панель задач"
+menu.expand_groups:
+  en: "Expand All Groups"
+  ru: "Развернуть все группы"
+menu.collapse_groups:
+  en: "Collapse All Groups"
+  ru: "Свернуть все группы"
+menu.only_problems:
+  en: "Only Mods with Problems"
+  ru: "Только моды с проблемами"
+menu.only_updates:
+  en: "Only Mods with Updates"
+  ru: "Только моды с обновлениями"
+menu.logs:
+  en: "Open the Logs Folder"
+  ru: "Открыть папку с журналами"
+settings.back:
+  en: "Back to Mods"
+  ru: "Назад к модам"
+status.order:
+  en: "The lower mod wins"
+  ru: "Побеждает мод ниже"
 mods.empty:
   en: "The Mods folder has no packages or scripts."
   ru: "В папке Mods нет пакетов и скриптов."
-nav.main:
-  en: "Manage"
-  ru: "Управление"
 notify.all_finished:
   en: "Tasks finished"
   ru: "Задачи завершены"
@@ -23,15 +86,6 @@ notify.done:
 notify.failed:
   en: "Failed"
   ru: "Завершилось с ошибкой"
-page.mods:
-  en: "Mods"
-  ru: "Моды"
-page.settings:
-  en: "Settings"
-  ru: "Настройки"
-set.patreon_session:
-  en: "Sign-in"
-  ru: "Вход"
 set.patreon_placeholder:
   en: "The session_id cookie of patreon.com"
   ru: "Кука session_id с patreon.com"
@@ -68,18 +122,9 @@ set.ll_imported:
 set.patreon_imported:
   en: "Patreon sign-in taken from %{browser} (profile %{profile})."
   ru: "Вход в Patreon взят из %{browser} (профиль %{profile})."
-set.app:
-  en: "Application"
-  ru: "Приложение"
-set.appearance:
-  en: "Appearance"
-  ru: "Внешний вид"
 set.check_updates:
   en: "Check for a new version at start"
   ru: "Проверять новую версию при запуске"
-set.dark_scheme:
-  en: "Dark scheme:"
-  ru: "Тёмная схема:"
 set.desktop:
   en: "Application menu"
   ru: "Меню приложений"
@@ -92,9 +137,6 @@ set.desktop_added:
 set.desktop_hint:
   en: "Adds a shortcut with the app icon to the application menu and makes Mod Manager Download on Nexus Mods open this app."
   ru: "Добавляет ярлык с иконкой в меню приложений, а кнопка Mod Manager Download на Nexus Mods начинает открывать это приложение."
-set.nexus_key:
-  en: "API key"
-  ru: "Ключ API"
 set.nexus_placeholder:
   en: "Personal API key"
   ru: "Personal API Key"
@@ -108,8 +150,8 @@ set.nexus_free:
   en: "Account %{name}, no Premium: press Mod Manager Download on the file page and the file comes here."
   ru: "Аккаунт %{name} без Premium: нажимайте Mod Manager Download на странице файла, и файл придёт сюда."
 set.nexus_hint:
-  en: "Take the Personal API Key at the bottom of nexusmods.com/settings/api-keys. It is stored only in the settings file on this computer and sent only to Nexus Mods. Without Premium, Nexus gives files only through its Mod Manager Download button, so add the app to the application menu below."
-  ru: "Personal API Key есть внизу страницы nexusmods.com/settings/api-keys. Ключ хранится только в файле настроек на этом компьютере и отправляется только в Nexus Mods. Без Premium Nexus отдаёт файлы только через кнопку Mod Manager Download, поэтому добавьте приложение в меню ниже."
+  en: "Take the Personal API Key at the bottom of nexusmods.com/settings/api-keys. It is stored only in the settings file on this computer and sent only to Nexus Mods. Without Premium, Nexus gives files only through its Mod Manager Download button, so add the app to the application menu in the Application section."
+  ru: "Personal API Key есть внизу страницы nexusmods.com/settings/api-keys. Ключ хранится только в файле настроек на этом компьютере и отправляется только в Nexus Mods. Без Premium Nexus отдаёт файлы только через кнопку Mod Manager Download, поэтому добавьте приложение в меню приложений в разделе Приложение."
 set.desktop_remove:
   en: "Remove"
   ru: "Убрать"
@@ -119,30 +161,6 @@ set.desktop_removed:
 set.desktop_update:
   en: "Update Entry"
   ru: "Обновить ярлык"
-set.language:
-  en: "Language:"
-  ru: "Язык:"
-set.language_system:
-  en: "System"
-  ru: "Системный"
-set.light_scheme:
-  en: "Light scheme:"
-  ru: "Светлая схема:"
-set.scheme_default:
-  en: "Default"
-  ru: "Стандартная"
-set.theme:
-  en: "Theme:"
-  ru: "Тема:"
-set.theme_dark:
-  en: "Dark"
-  ru: "Тёмная"
-set.theme_light:
-  en: "Light"
-  ru: "Светлая"
-set.theme_system:
-  en: "System"
-  ru: "Системная"
 set.updates:
   en: "Updates"
   ru: "Обновления"
@@ -155,6 +173,9 @@ tasks.copy:
 tasks.count:
   en: "%{n} task(s)"
   ru: "Задач: %{n}"
+tasks.failed:
+  en: "%{n} failed"
+  ru: "С ошибкой: %{n}"
 tasks.follow:
   en: "Keep scrolling to the end"
   ru: "Прокручивать к концу"
@@ -185,6 +206,9 @@ tasks.state_running:
 tasks.title:
   en: "Tasks"
   ru: "Задачи"
+tasks.toggle:
+  en: "Show or hide the tasks panel"
+  ru: "Показать или скрыть панель задач"
 update.available:
   en: "Update to %{version}"
   ru: "Обновить до %{version}"
@@ -302,9 +326,21 @@ mods.problems_in:
 set.game:
   en: "Game"
   ru: "Игра"
+set.accounts:
+  en: "Accounts"
+  ru: "Аккаунты"
+set.game_found:
+  en: "Found games"
+  ru: "Найденные игры"
+set.game_current:
+  en: "in use"
+  ru: "выбрана"
+set.game_use:
+  en: "Use"
+  ru: "Выбрать"
 set.game_folders:
-  en: "Added folders:"
-  ru: "Добавленные папки:"
+  en: "Added folders"
+  ru: "Добавленные папки"
 set.game_add:
   en: "Add Folder"
   ru: "Добавить папку"
@@ -359,9 +395,6 @@ install.cannot:
 cli.installed:
   en: "%{name}: added %{added}, updated %{updated}, unchanged %{same}"
   ru: "%{name}: добавлено %{added}, обновлено %{updated}, без изменений %{same}"
-mods.install_link:
-  en: "From a Link..."
-  ru: "По ссылке..."
 mods.link_title:
   en: "Install from a link\nA mod page on synthira.ru or aqxaromods.com\nA mod page on Nexus Mods (with an API key in the settings)\nA file page on LoversLab (with the sign-in in the settings)\nA Patreon post\nA GitHub repository: its latest release is taken\nA file on SimFileShare, ModsFire, Mega, Google Drive, MediaFire, Dropbox or Yandex Disk\nA direct link to the file"
   ru: "Установка по ссылке\nСтраница мода на synthira.ru или aqxaromods.com\nСтраница мода на Nexus Mods (нужен ключ API в настройках)\nСтраница файла на LoversLab (нужен вход в настройках)\nПост на Patreon\nРепозиторий на GitHub: берётся последний релиз\nФайл на SimFileShare, ModsFire, Mega, Google Drive, MediaFire, Dropbox или Яндекс Диске\nПрямая ссылка на файл"
@@ -509,9 +542,6 @@ cli.profile_off:
 page.game:
   en: "Game"
   ru: "Игра"
-game.version:
-  en: "Version %{version}"
-  ru: "Версия %{version}"
 game.reading:
   en: "Reading the game's files..."
   ru: "Чтение файлов игры..."
@@ -527,6 +557,9 @@ game.updated_ok:
 game.settings:
   en: "Game settings"
   ru: "Настройки игры"
+game.folder:
+  en: "Folder"
+  ru: "Папка"
 game.on:
   en: "On"
   ru: "Включены"
@@ -537,11 +570,11 @@ game.unknown:
   en: "Not set yet"
   ru: "Ещё не заданы"
 game.custom_content:
-  en: "Custom content:"
-  ru: "Пользовательский контент:"
+  en: "Custom content"
+  ru: "Пользовательский контент"
 game.script_mods:
-  en: "Script mods:"
-  ru: "Скриптовые моды:"
+  en: "Script mods"
+  ru: "Скриптовые моды"
 game.turn_on:
   en: "Turn On"
   ru: "Включить"
@@ -623,9 +656,9 @@ mods.game_mods_on:
 page.conflicts:
   en: "Conflicts"
   ru: "Конфликты"
-conflicts.subtitle:
-  en: "Mods that replace the same game resources, copies of one file, and two versions of one script mod"
-  ru: "Моды, которые заменяют одни и те же ресурсы игры, копии одного файла и две версии одного скриптового мода"
+conflicts.tab:
+  en: "Conflicts (%{n})"
+  ru: "Конфликты (%{n})"
 conflicts.check:
   en: "Check"
   ru: "Проверить"
@@ -701,9 +734,6 @@ cli.conflict_shared:
 cli.conflict_summary:
   en: "Script clashes: %{scripts}, identical files: %{copies}, shared resources: %{shared}, hidden as likely copies or inside one folder: %{hidden} (show them with --all)."
   ru: "Конфликтов скриптов: %{scripts}, одинаковых файлов: %{copies}, общих ресурсов: %{shared}, скрыто как вероятные копии или внутри одной папки: %{hidden} (показать: --all)."
-set.cf_key:
-  en: "API key:"
-  ru: "Ключ API:"
 set.cf_key_placeholder:
   en: "Your CurseForge API key"
   ru: "Ваш ключ API CurseForge"
@@ -713,12 +743,12 @@ set.cf_key_hint:
 set.cf_key_hint_built_in:
   en: "This build has a key of its own; a key entered here is used instead."
   ru: "В этой сборке есть свой ключ; если ввести ключ здесь, будет использоваться он."
-cf.subtitle:
-  en: "Search The Sims 4 mods on CurseForge and install them in one click"
-  ru: "Поиск модов The Sims 4 на CurseForge и установка в один клик"
 cf.no_key:
   en: "CurseForge needs an API key. Add one in the settings."
   ru: "Для CurseForge нужен ключ API. Добавьте его в настройках."
+cf.add_key:
+  en: "Open Settings"
+  ru: "Открыть настройки"
 cf.search:
   en: "Search CurseForge"
   ru: "Поиск на CurseForge"
@@ -896,6 +926,12 @@ lib.menu_open:
 lib.menu_rename:
   en: "Rename..."
   ru: "Переименовать..."
+lib.move_up:
+  en: "Move Up"
+  ru: "Поднять"
+lib.move_down:
+  en: "Move Down"
+  ru: "Опустить"
 lib.menu_link:
   en: "Set the Source..."
   ru: "Привязать источник..."
@@ -986,6 +1022,21 @@ lib.flag_losses:
 lib.flag_problems:
   en: "Files the game will not load: %{n}"
   ru: "Файлы, которые игра не загрузит: %{n}"
+lib.flag_some_off:
+  en: "Files turned off: %{n}"
+  ru: "Выключено файлов: %{n}"
+lib.state_pick:
+  en: "pick a file"
+  ru: "выбрать файл"
+lib.state_update:
+  en: "new: %{version}"
+  ru: "есть %{version}"
+lib.state_problems:
+  en: "problems: %{n}"
+  ru: "проблемы: %{n}"
+lib.state_off_tip:
+  en: "The mod is turned off"
+  ru: "Мод выключен"
 mods.col_owner:
   en: "Mod"
   ru: "Мод"
@@ -1071,8 +1122,8 @@ lib.import_title:
   en: "Move the mods to a library?"
   ru: "Перенести моды в библиотеку?"
 lib.import_text:
-  en: "Each folder in Mods becomes a mod and each loose file a mod of its own. Their .package and .ts4script files move to %{root} and copies take their place in Mods; configs and logs stay where they are. On the same disk nothing is copied for real and no space is used. You can put everything back later from the library menu. A backup of Mods first does no harm."
-  ru: "Каждая папка в Mods станет модом, а каждый отдельный файл отдельным модом. Их файлы .package и .ts4script переедут в %{root}, а на их месте в Mods появятся копии; конфиги и логи останутся на месте. На том же диске копии на деле не создаются и места не занимают. Позже всё можно вернуть из меню библиотеки. Перед этим не помешает сделать резервную копию Mods."
+  en: "Each folder in Mods becomes a mod and each loose file a mod of its own. Their .package and .ts4script files move to %{root} and copies take their place in Mods; configs and logs stay where they are. On the same disk nothing is copied for real and no space is used. You can put everything back later from the Mods menu. A backup of Mods first does no harm."
+  ru: "Каждая папка в Mods станет модом, а каждый отдельный файл отдельным модом. Их файлы .package и .ts4script переедут в %{root}, а на их месте в Mods появятся копии; конфиги и логи останутся на месте. На том же диске копии на деле не создаются и места не занимают. Позже всё можно вернуть из меню \"Моды\". Перед этим не помешает сделать резервную копию Mods."
 lib.adopt:
   en: "Take Under Management (%{n})"
   ru: "Взять под управление (%{n})"
@@ -1092,8 +1143,8 @@ cf.open_again:
   en: "Open Again"
   ru: "Открыть ещё раз"
 set.downloads:
-  en: "Downloads folder:"
-  ru: "Папка загрузок:"
+  en: "Downloads folder"
+  ru: "Папка загрузок"
 set.downloads_hint:
   en: "Where the browser saves files. Mods that can only be downloaded on the website are picked up from here."
   ru: "Куда браузер сохраняет файлы. Отсюда менеджер забирает моды, которые можно скачать только на сайте."

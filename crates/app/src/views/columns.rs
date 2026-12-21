@@ -1,6 +1,8 @@
 //! Column widths, saved per table in the UI state.
 
+use gpui_kit::component::h_flex;
 use gpui_kit::component::table::{Column, TableDelegate, TableEvent, TableState};
+use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use crate::model::Model;
@@ -45,4 +47,11 @@ pub fn new_table<D: Remembered, V: 'static>(
 		}
 	});
 	(table, subscription)
+}
+
+/// `DataTable` puts cells at the top of the row.
+pub fn centered(cell: AnyElement) -> Div {
+	h_flex()
+		.size_full()
+		.child(div().flex_1().min_w_0().child(cell))
 }

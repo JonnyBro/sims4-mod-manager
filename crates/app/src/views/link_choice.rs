@@ -11,6 +11,7 @@ use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::{ActiveTheme, Icon, Sizable, WindowExt, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
+use jonny_rust_ui::badge::{Badge, Tone};
 use rust_i18n::t;
 use s4mm_core::Command;
 use s4mm_core::installed::Source;
@@ -140,15 +141,6 @@ impl LinkChoiceDialog {
 			let fits = self.game.map(|g| g >= from && g <= to);
 			(range, fits)
 		});
-		let tag = |text: String, color: Hsla| {
-			div()
-				.flex_shrink_0()
-				.px_1p5()
-				.rounded(theme.radius)
-				.bg(color.opacity(0.12))
-				.text_color(color)
-				.child(text)
-		};
 		v_flex()
 			.id(id)
 			.gap_0p5()
@@ -181,21 +173,18 @@ impl LinkChoiceDialog {
 							.child(format!("{host}: {}", shorten_middle(&choice.link, 56))),
 					)
 					.when_some(games, |this, (range, fits)| {
-						let (text, color) = match fits {
-							Some(true) => (t!("linkpick.fits", range = range), theme.success),
-							Some(false) => (
-								t!("linkpick.other_game", range = range),
-								theme.muted_foreground,
-							),
-							None => (
-								t!("linkpick.for_game", range = range),
-								theme.muted_foreground,
-							),
+						let (text, tone) = match fits {
+							Some(true) => (t!("linkpick.fits", range = range), Tone::Success),
+							Some(false) => (t!("linkpick.other_game", range = range), Tone::Muted),
+							None => (t!("linkpick.for_game", range = range), Tone::Muted),
 						};
-						this.child(tag(text.into_owned(), color))
+						this.child(Badge::new(tone, text.into_owned()))
 					})
 					.when(choice.separate, |this| {
-						this.child(tag(t!("linkpick.tag_separate").into_owned(), theme.info))
+						this.child(Badge::new(
+							Tone::Accent,
+							t!("linkpick.tag_separate").into_owned(),
+						))
 					}),
 			)
 			.into_any_element()
