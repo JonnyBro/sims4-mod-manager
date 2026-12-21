@@ -58,6 +58,8 @@ pub struct Shell {
 	panes: Entity<ResizableState>,
 	/// The settings take the place of the panes.
 	settings_open: bool,
+	/// The width the side tabs have, measured while drawing.
+	tabs_room: Pixels,
 	profile_name: Entity<InputState>,
 	link_input: Entity<InputState>,
 	library: Entity<LibraryPanel>,
@@ -182,6 +184,7 @@ impl Shell {
 			menu_state: MenuState::default(),
 			panes: cx.new(|_| ResizableState::default()),
 			settings_open: false,
+			tabs_room: Pixels::MAX,
 			profile_name: widgets::new_input(
 				"",
 				t!("profile.name_placeholder").into_owned(),

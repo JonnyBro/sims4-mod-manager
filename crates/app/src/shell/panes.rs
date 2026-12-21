@@ -4,7 +4,7 @@
 use std::rc::Rc;
 
 use gpui_kit::assets::IconName;
-use gpui_kit::base::{ResizeHandleRenderer, ResizeHandleState, h_resizable};
+use gpui_kit::base::{ElementExt, ResizeHandleRenderer, ResizeHandleState, h_resizable};
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::resizable::{ResizableState, resizable_panel};
 use gpui_kit::component::tab::{Tab, TabBar};
@@ -39,7 +39,7 @@ impl Shell {
 		if self.model.read(cx).ui.side_hidden {
 			return area.child(list).into_any_element();
 		}
-		let side = self.side_pane(cx);
+		let side = self.side_pane(window, cx);
 		let side = pane(side, cx);
 		let width = window.viewport_size().width - window.rem_size();
 		// A narrow window at a big scale has no room for both minimums.
@@ -151,7 +151,7 @@ impl Shell {
 			.into_any_element()
 	}
 
-	fn side_pane(&self, cx: &mut Context<Self>) -> Div {
+	fn side_pane(&self, window: &Window, cx: &mut Context<Self>) -> Div {
 		let model = self.model.read(cx);
 		let tab = model.side_tab();
 		let body = match tab {
@@ -172,28 +172,32 @@ impl Shell {
 		};
 		v_flex()
 			.size_full()
-			.child(self.side_tabs(tab, cx))
+			.child(self.side_tabs(tab, window, cx))
 			.child(div().flex_1().min_h_0().child(body))
 	}
 
-	fn side_tabs(&self, active: SideTab, cx: &mut Context<Self>) -> Div {
+	fn side_tabs(&self, active: SideTab, window: &Window, cx: &mut Context<Self>) -> Div {
 		let model = self.model.read(cx);
 		let no_mods = model.library_loaded && model.library.is_none();
 		let conflicts = conflicts::count(model);
 		let (scanning, has_game) = (model.scanning, model.game.is_some());
-		let tabs = SideTab::ALL.map(|tab| {
-			let label = match tab {
+		let labels = SideTab::ALL.map(|tab| {
+			match tab {
 				SideTab::Mod => t!("lib.tab_mod"),
 				SideTab::Folder => t!("lib.tab_folder"),
 				SideTab::Conflicts if conflicts > 0 => t!("conflicts.tab", n = conflicts),
 				SideTab::Conflicts => t!("page.conflicts"),
 				SideTab::CurseForge => "CurseForge".into(),
 				SideTab::Game => t!("page.game"),
-			};
+			}
+			.into_owned()
+		});
+		let overflow = tabs_width(&labels, window) > self.tabs_room;
+		let tabs = SideTab::ALL.into_iter().zip(labels).map(|(tab, label)| {
 			// Segmented tabs look the same when disabled.
 			let off = tab == SideTab::Mod && no_mods;
 			Tab::new()
-				.label(label.into_owned())
+				.label(label)
 				.disabled(off)
 				.when(off, |tab| tab.opacity(0.5))
 		});
@@ -204,19 +208,26 @@ impl Shell {
 			.pt_4()
 			.pb_3()
 			.child(
-				h_flex().flex_1().min_w_0().child(
-					TabBar::new("side-tabs")
-						.segmented()
-						.small()
-						.min_w_0()
-						.selected_index(SideTab::ALL.iter().position(|t| *t == active).unwrap_or(0))
-						.on_click(cx.listener(|this, ix: &usize, _, cx| {
-							if let Some(tab) = SideTab::ALL.get(*ix) {
-								this.model.update(cx, |m, cx| m.show_tab(*tab, cx));
-							}
-						}))
-						.children(tabs),
-				),
+				h_flex()
+					.flex_1()
+					.min_w_0()
+					.on_prepaint(measure_tabs(cx.entity()))
+					.child(
+						TabBar::new("side-tabs")
+							.segmented()
+							.small()
+							.min_w_0()
+							.menu(overflow)
+							.selected_index(
+								SideTab::ALL.iter().position(|t| *t == active).unwrap_or(0),
+							)
+							.on_click(cx.listener(|this, ix: &usize, _, cx| {
+								if let Some(tab) = SideTab::ALL.get(*ix) {
+									this.model.update(cx, |m, cx| m.show_tab(*tab, cx));
+								}
+							}))
+							.children(tabs),
+					),
 			)
 			.when(
 				has_game && matches!(active, SideTab::Folder | SideTab::Game),
@@ -237,6 +248,41 @@ impl Shell {
 					)
 				},
 			)
+	}
+}
+
+/// How wide the tabs are without the overflow menu: the labels plus the paddings
+/// of small segmented tabs, with some room for the bolder selected one.
+fn tabs_width(labels: &[String], window: &Window) -> Pixels {
+	let style = window.text_style();
+	let size = window.rem_size() * 0.875;
+	let text: Pixels = labels
+		.iter()
+		.map(|label| {
+			let run = style.to_run(label.len());
+			let line = window
+				.text_system()
+				.shape_line(label.clone().into(), size, &[run], None);
+			line.width
+		})
+		.fold(Pixels::ZERO, |sum, w| sum + w);
+	let per_tab = px(2. * 10. + 2. + 4.);
+	text + per_tab * labels.len() as f32 + px(6.)
+}
+
+/// The room for the tabs is known only after layout.
+fn measure_tabs(shell: Entity<Shell>) -> impl FnOnce(Bounds<Pixels>, &mut Window, &mut App) {
+	move |bounds, window, cx| {
+		let width = bounds.size.width;
+		if shell.read(cx).tabs_room == width {
+			return;
+		}
+		window.defer(cx, move |_, cx| {
+			shell.update(cx, |this, cx| {
+				this.tabs_room = width;
+				cx.notify();
+			});
+		});
 	}
 }
 
