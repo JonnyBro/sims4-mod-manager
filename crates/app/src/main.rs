@@ -121,14 +121,18 @@ fn run_window(files: Vec<PathBuf>) {
 }
 
 fn first_size(cx: &App) -> Size<Pixels> {
-	let wanted = size(px(1440.), px(860.));
+	let least = size(px(1440.), px(860.));
 	let Some(display) = cx.primary_display() else {
-		return wanted;
+		return least;
 	};
+	// Most of a big screen, as the mod list and the tabs both want room.
 	let screen = display.bounds().size;
+	let fit = |least: Pixels, screen: Pixels, min: Pixels| {
+		(screen * 0.85).max(least).min(screen * 0.95).max(min)
+	};
 	size(
-		wanted.width.min(screen.width * 0.9).max(MIN_SIZE.width),
-		wanted.height.min(screen.height * 0.9).max(MIN_SIZE.height),
+		fit(least.width, screen.width, MIN_SIZE.width),
+		fit(least.height, screen.height, MIN_SIZE.height),
 	)
 }
 

@@ -209,7 +209,6 @@ impl Shell {
 						.segmented()
 						.small()
 						.min_w_0()
-						.menu(true)
 						.selected_index(SideTab::ALL.iter().position(|t| *t == active).unwrap_or(0))
 						.on_click(cx.listener(|this, ix: &usize, _, cx| {
 							if let Some(tab) = SideTab::ALL.get(*ix) {
